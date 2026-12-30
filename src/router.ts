@@ -1,0 +1,41 @@
+import { create } from 'zustand'
+
+/** Where you are, kept in the address so Back, Forward and Refresh work. */
+export type Place = 'month' | 'people' | 'leave' | 'setup'
+export interface Route {
+  place: Place
+  /** Step of the month, tab of a place, or employee ID. */
+  part: string
+  extra: string
+}
+
+export const STEPS = ['attendance', 'extras', 'check', 'pay'] as const
+export type Step = (typeof STEPS)[number]
+const PLACES: Place[] = ['month', 'people', 'leave', 'setup']
+
+const read = (hash: string): Route => {
+  const [place, part = '', extra = ''] = hash.replace(/^#\/?/, '').split('/')
+  return PLACES.includes(place as Place) ? { place: place as Place, part, extra } : { place: 'month', part: '', extra: '' }
+}
+const text = (r: Route) => '#/' + [r.place, r.part, r.extra].filter(Boolean).join('/')
+
+/** Forward goes right, back goes left. */
+const rank = (r: Route) =>
+  PLACES.indexOf(r.place) * 100 + (r.place === 'month' ? STEPS.indexOf(r.part as Step) : r.place === 'people' && r.part ? 1 : 0)
+
+const start = () => {
+  try { return read(location.hash) } catch { return read('') }
+}
+export const useRoute = create<{ route: Route; direction: number }>()(() => ({ route: start(), direction: 1 }))
+
+const move = (route: Route, direction?: number) =>
+  useRoute.setState((s) => ({ route, direction: direction ?? (rank(route) >= rank(s.route) ? 1 : -1) }))
+
+export function go(place: Place, part = '', extra = '', direction?: number) {
+  const route = { place, part, extra }
+  // Some embedded previews don't allow address changes. The app still works without them.
+  try { history.pushState(null, '', text(route)) } catch { /* stay on the same address */ }
+  move(route, direction)
+  scrollTo({ top: 0 })
+}
+if (typeof window !== 'undefined') window.addEventListener('popstate', () => move(start()))
