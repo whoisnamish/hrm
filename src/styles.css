@@ -389,14 +389,6 @@ body:has(.paper-sheet) .sample { display: none; }
   .aday .faces .avatar { box-shadow: none; width: 22px; height: 22px; font-size: 9px; }
   .aday .faces .maybe { opacity: 1; background: #fff; color: var(--amber); box-shadow: none; outline: 1.5px dashed #d9b36c; outline-offset: -1.5px; }
 }
-.bal { width: 100%; border-collapse: collapse; }
-.bal th, .bal td { padding: 6px 12px; text-align: left; font-weight: 500; }
-.bal thead th { font-size: 13px; color: var(--soft); padding: 16px 12px 8px; }
-.bal tbody th, .bal tbody td { box-shadow: inset 0 1px 0 var(--line-soft); }
-.bal th:first-child { padding-left: 24px; white-space: nowrap; position: sticky; left: 0; background: #fff; z-index: 1; }
-.balbtn { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; margin-left: -12px; border-radius: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.balbtn b { min-width: 28px; }
-@media (hover: hover) { .balbtn:hover { background: var(--fill-soft); } }
 .cal { user-select: none; margin-top: 16px; }
 .calhead { display: flex; align-items: center; justify-content: space-between; font-weight: 600; margin-bottom: 4px; }
 .calgrid { display: grid; grid-template-columns: repeat(7, 1fr); }
@@ -417,6 +409,10 @@ body:has(.paper-sheet) .sample { display: none; }
 .money tfoot th, .money tfoot td { font-weight: 700; height: 52px; box-shadow: inset 0 1px 0 var(--line); }
 .money th:last-child, .money td:last-child { padding-right: 24px; }
 .money td:last-child { font-weight: 600; }
+
+.ballist { columns: 3 280px; column-gap: 24px; padding: 0 12px 16px; }
+.ballist .prow { break-inside: avoid; }
+.ballall { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* ---------- People ---------- */
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
