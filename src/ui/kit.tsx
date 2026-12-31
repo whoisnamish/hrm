@@ -51,7 +51,7 @@ export const Card = ({ className = '', ...rest }: HTMLAttributes<HTMLElement>) =
 export const Chip = ({ icon, tone = '' }: { icon: LucideIcon; tone?: string }) => (
   <span className={`chip ${tone}`}><Icon of={icon} /></span>
 )
-export const Tag = ({ tone = '', icon, pulse, children }: { tone?: '' | 'green' | 'amber' | 'red' | 'blue' | 'glass'; icon?: LucideIcon; pulse?: boolean; children: ReactNode }) => (
+export const Tag = ({ tone = '', icon, pulse, children }: { tone?: '' | 'green' | 'amber' | 'red' | 'blue' | 'purple' | 'glass'; icon?: LucideIcon; pulse?: boolean; children: ReactNode }) => (
   <span className={`tag ${tone} ${pulse ? 'pulse' : ''}`}>{icon && <Icon of={icon} />}{children}</span>
 )
 export const CardHead = ({ icon, title, tone, children }: { icon?: LucideIcon; title: string; tone?: string; children?: ReactNode }) => (
@@ -60,6 +60,10 @@ export const CardHead = ({ icon, title, tone, children }: { icon?: LucideIcon; t
     <h3>{title}</h3>
     {children}
   </div>
+)
+/** The company's logo, or its first letter until there is one. */
+export const Mark = ({ name, logo, big }: { name: string; logo: string; big?: boolean }) => (
+  <span className={`mark ${big ? 'big' : ''} ${logo ? 'logo' : ''}`} aria-hidden>{logo ? <img src={logo} alt="" /> : (name.trim()[0] ?? 'C')}</span>
 )
 export const PageHead = ({ title, text, children }: { title: ReactNode; text: ReactNode; children?: ReactNode }) => (
   <header className="pagehead">

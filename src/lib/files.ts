@@ -42,11 +42,13 @@ export const peopleRows = (list: Person[]) => [
   ]),
 ]
 
-export const TOTALS: { name: string; count: (days: DayStatus[]) => number }[] = [
-  { name: 'Present', count: (d) => d.filter((x) => x === 'P' || x === 'WH' || x === 'OD').length },
-  { name: 'Half-day', count: (d) => d.filter((x) => x === 'HD').length },
-  { name: 'Leave', count: (d) => d.filter((x) => x === 'L' || x === 'UL' || x === 'UH').length },
-  { name: 'Absent', count: (d) => d.filter((x) => x === 'A').length },
+/** On duty counts as present. */
+export const TOTALS: { key: DayStatus; name: string; count: (days: DayStatus[]) => number }[] = [
+  { key: 'P', name: 'Present', count: (d) => d.filter((x) => x === 'P' || x === 'OD').length },
+  { key: 'HD', name: 'Half-day', count: (d) => d.filter((x) => x === 'HD').length },
+  { key: 'L', name: 'Leave', count: (d) => d.filter((x) => x === 'L' || x === 'UL' || x === 'UH').length },
+  { key: 'A', name: 'Absent', count: (d) => d.filter((x) => x === 'A').length },
+  { key: 'WH', name: 'Work from home', count: (d) => d.filter((x) => x === 'WH').length },
 ]
 export const attendanceRows = (s: State, list: Person[], dates: string[]) => [
   ['Employee ID', 'Name', ...dates.map((d) => String(dayOf(d))), ...TOTALS.map((t) => t.name)],
@@ -87,10 +89,12 @@ export const payLines = (m: PayResult) => ({
   deductions: ([['PF', m.pf], ['ESI', m.esi], ['Professional tax', m.professionalTax], ['TDS', m.tds], ['Advance recovery', m.recovery]] as [string, number][]).filter((l) => l[1]),
 })
 
-type Firm = { name: string; address: string }
+type Firm = { name: string; address: string; logo: string }
 function slipPage(company: Firm, month: string, p: Person, m: PayResult): Page {
+  const left = company.logo ? 108 : 56
   const out: Page = [
-    { text: company.name, x: 56, y: 770, size: 18, bold: true }, { text: company.address, x: 56, y: 748 }, { text: `Payslip, ${month}`, x: 539, y: 770, size: 12, right: true }, { rule: 728 },
+    ...(company.logo ? [{ image: company.logo, x: 56, y: 744, side: 40 }] : []),
+    { text: company.name, x: left, y: 770, size: 18, bold: true }, { text: company.address, x: left, y: 748 }, { text: `Payslip, ${month}`, x: 539, y: 770, size: 12, right: true }, { rule: 728 },
     { text: p.name, x: 56, y: 700, size: 14, bold: true }, { text: `${p.id}, ${p.role}, ${p.department}`, x: 56, y: 682 },
     { text: `${m.paidDays} of ${m.daysInMonth} days paid${uanText(p) ? `. UAN ${uanText(p)}` : ''}`, x: 56, y: 664 }, { rule: 644 },
   ]

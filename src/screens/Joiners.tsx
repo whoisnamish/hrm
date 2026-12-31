@@ -1,4 +1,4 @@
-import { Check, Copy, Hourglass, RefreshCw, Trash2, Undo2 } from 'lucide-react'
+import { Check, Copy, Clock, RefreshCw, Trash2, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { REAL } from '@/clock'
 import { freshCode } from '@/cloud'
@@ -9,7 +9,7 @@ import { approveJoiner, joinProblem, newCode, removeJoiner, sendBack, useStore }
 import { TODAY } from '@/data/seed'
 import type { Joiner } from '@/types'
 import { DateField } from '@/ui/calendar'
-import { Avatar, Button, Card, CardHead, Drawer, Field, Form, Pair, Pop, say, Select, Tag, useMistake } from '@/ui/kit'
+import { Button, Drawer, Field, Form, Icon, Pair, Pop, say, Select, Tag, useMistake } from '@/ui/kit'
 
 /** The code new people type to join. It lives with the other ways to add people. */
 export function JoinCode() {
@@ -35,29 +35,18 @@ export function JoinCode() {
 }
 
 /** The ones HR has to answer come first. */
-export const joinersFirst = (list: Joiner[]) => [...list].sort((a, b) => Number(!!a.note) - Number(!!b.note))
+const joinersFirst = (list: Joiner[]) => [...list].sort((a, b) => Number(!!a.note) - Number(!!b.note))
 
-export const JoinerActions = ({ joiner: j, onIn }: { joiner: Joiner; onIn: (id: string) => void }) => (j.note ? <Remove joiner={j} /> : <Review joiner={j} onIn={onIn} />)
-
-/** On a phone, where the list has no room beside it. */
-export function JoinersCard() {
+/** People who sent their details with the company code, above everyone else until HR answers. */
+export function Joining() {
   const joiners = useStore((s) => s.joiners)
-  if (!joiners.length) return null
-  const list = joinersFirst(joiners)
-  return (
-    <Card>
-      <CardHead icon={Hourglass} title="Waiting to join" />
-      <div className="rows enter">
-        {list.map((j, i) => (
-          <div className="row" key={j.id} style={{ '--i': i } as React.CSSProperties}>
-            <Avatar name={j.name} />
-            <div className="grow"><b>{j.name}</b><p>{j.role}, {j.department}. {j.since > TODAY ? 'Joins' : 'Joined'} {dayMonth(j.since)}.</p>{j.note && <p>You said: “{j.note}”</p>}</div>
-            {j.note ? <><Tag tone="amber">Sent back</Tag><Remove joiner={j} /></> : <div className="actions"><Review joiner={j} /></div>}
-          </div>
-        ))}
-      </div>
-    </Card>
-  )
+  return joinersFirst(joiners).map((j) => (
+    <div className={`pnote ${j.note ? 'amber' : 'blue'} joining`} key={j.id}>
+      <Icon of={j.note ? Undo2 : Clock} />
+      <p className="grow"><b>{j.note ? 'Sent back' : 'Waiting to join'}</b><span>{j.name}, {j.role}, {j.since > TODAY ? 'joins' : 'joined'} {dayMonth(j.since)}.{j.note && ` You said: “${j.note}”`}</span></p>
+      {j.note ? <Remove joiner={j} /> : <Review joiner={j} />}
+    </div>
+  ))
 }
 
 const Remove = ({ joiner: j, done }: { joiner: Joiner; done?: () => void }) => (
@@ -66,15 +55,15 @@ const Remove = ({ joiner: j, done }: { joiner: Joiner; done?: () => void }) => (
   </Pop>
 )
 
-function Review({ joiner: j, onIn }: { joiner: Joiner; onIn?: (id: string) => void }) {
+function Review({ joiner: j }: { joiner: Joiner }) {
   return (
-    <Drawer title={j.name} text={`Sent on ${dayMonth(j.sent)}`} face={j.name} trigger={<Button kind="dark">Review</Button>}>
-      {(close) => <ReviewForm joiner={j} close={close} onIn={onIn} />}
+    <Drawer title={j.name} text={`Sent on ${dayMonth(j.sent)}`} face={j.name} trigger={<Button kind="white">Review</Button>}>
+      {(close) => <ReviewForm joiner={j} close={close} />}
     </Drawer>
   )
 }
 
-function ReviewForm({ joiner: j, close, onIn }: { joiner: Joiner; close: () => void; onIn?: (id: string) => void }) {
+function ReviewForm({ joiner: j, close }: { joiner: Joiner; close: () => void }) {
   const s = useStore()
   const [f, set] = useState({ department: j.department, role: j.role, branch: s.branches[0]!.name, since: j.since, pay: '' })
   const m = useMistake()
@@ -88,7 +77,6 @@ function ReviewForm({ joiner: j, close, onIn }: { joiner: Joiner; close: () => v
     if (problem) return m.fail('problem', problem)
     const id = approveJoiner(j.id, { ...f, pay })
     close()
-    onIn?.(id)
     say(`${first(j.name)} is in, as ${id}`)
   }
   return (

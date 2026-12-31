@@ -1,170 +1,136 @@
-import { CalendarClock, Check, Download, FileSpreadsheet, Hourglass, IdCard, Mail, Phone, Search, TriangleAlert, Upload, UserPlus } from 'lucide-react'
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { CalendarClock, Check, Copy, Download, Ellipsis, FileSpreadsheet, Mail, Phone, Search, TriangleAlert, Upload, UserPlus, X } from 'lucide-react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { create } from 'zustand'
 import { TODAY, UPLOAD_ROWS } from '@/data/seed'
-import { checkDetails, checkDob, checkName, checkPay, checkUnique, clean, NO_UAN, youngNote } from '@/lib/checks'
+import { checkDetails, checkDob, checkName, checkPay, checkUnique, clean, youngNote } from '@/lib/checks'
 import { dayMonth, fullDate, lengthText, monthsBetween } from '@/lib/dates'
 import { fileName, peopleRows, saveCsv, savedText } from '@/lib/files'
-import { count, groups, mask, mobileText, normalise, parseMoney } from '@/lib/format'
-import { go, swap, useRoute } from '@/router'
+import { count, mobileText, normalise, parseMoney } from '@/lib/format'
+import { go } from '@/router'
 import { REAL } from '@/clock'
 import { FirstLogin } from './FirstLogin'
 import { addPeople, hasLeft, joinsLater, missingBank, missingDetails, useStore, type NewPerson } from '@/store'
-import type { Joiner, Person as TPerson } from '@/types'
+import type { Person as TPerson } from '@/types'
 import { DateField } from '@/ui/calendar'
-import { Avatar, Button, Card, CardHead, Chip, Drawer, Field, Form, Icon, PageHead, Pair, say, Select, Tag, useMistake } from '@/ui/kit'
-import { JoinCode, JoinerActions, JoinersCard, joinersFirst } from './Joiners'
+import { Avatar, Button, Card, Chip, Drawer, Field, Form, Icon, Menu, MenuItem, PageHead, say, Select, Tag, useMistake } from '@/ui/kit'
+import { JoinCode, Joining } from './Joiners'
 import { Choice } from './Leave'
-import { Person } from './Person'
 
 const FILTERS: { name: string; test: (p: TPerson) => boolean }[] = [
   { name: 'Leaving', test: (p) => !!p.lastDay },
-  { name: 'Appraisal due', test: (p) => !!p.appraisalDue },
+  { name: 'No bank account', test: missingBank },
   { name: 'Missing details', test: (p) => missingDetails(p).length > 0 },
+  { name: 'Appraisal due', test: (p) => !!p.appraisalDue },
 ]
 
-export const personTag = (p: TPerson) =>
+const statusOf = (p: TPerson) =>
   hasLeft(p) ? <Tag>Left {dayMonth(p.lastDay!)}</Tag>
     : p.lastDay ? <Tag tone="amber">Leaving {dayMonth(p.lastDay)}</Tag>
     : missingBank(p) ? <Tag tone="red">No bank account</Tag>
     : joinsLater(p) ? <Tag tone="blue">Joins {dayMonth(p.since)}</Tag>
-    : null
+    : missingDetails(p).length ? <Tag tone="amber">Missing details</Tag>
+    : p.appraisalDue ? <Tag tone="blue">Appraisal due</Tag>
+    : <Tag tone="green">Active</Tag>
 
 export const tenure = (p: TPerson) => lengthText(monthsBetween(p.since, p.lastDay && p.lastDay < TODAY ? p.lastDay : TODAY))
 
-/** What the list shows, kept while you are elsewhere so you come back to the same place. */
-const useList = create<{ find: string; filter: string; dept: string; picked: string }>()(() => ({ find: '', filter: '', dept: '', picked: '' }))
+/** What the table shows, kept while you are elsewhere so you come back to the same place. */
+const NONE = { find: '', filter: '', dept: '', branch: '' }
+const useList = create<typeof NONE>()(() => NONE)
 
-/** Opens the list with one of its filters on. */
-export const showPeople = (filter: 'Missing details' | 'Appraisal due') => { useList.setState({ find: '', dept: '', picked: '', filter }); go('people') }
+/** Opens the table with one of its filters on. */
+export const showPeople = (filter: 'Missing details' | 'Appraisal due') => { useList.setState({ ...NONE, filter }); go('people') }
 
-/** Below this there is no room for two columns, so a name opens the person's page straight away. */
+/** Below this there is no room for two columns. */
 const WIDE = '(min-width: 960px)'
 export const useWide = () => useSyncExternalStore((tell) => { const m = matchMedia(WIDE); m.addEventListener('change', tell); return () => m.removeEventListener('change', tell) }, () => matchMedia(WIDE).matches)
 
-/** Shows someone beside the list. Only employees have an address of their own. */
-const pick = (id: string) => { useList.setState({ picked: id }); swap('people', useStore.getState().people.some((p) => p.id === id) ? id : '') }
-
-const listTag = (p: TPerson) =>
-  personTag(p) ?? (missingDetails(p).length ? <Tag tone="amber">Missing details</Tag> : p.appraisalDue ? <Tag tone="blue">Appraisal due</Tag> : null)
-
 export function People() {
-  const people = useStore((s) => s.people)
-  const everyJoiner = useStore((s) => s.joiners)
-  const departments = useStore((s) => s.company.departments)
-  const company = useStore((s) => s.company.name)
-  const { find, filter, dept, picked: last } = useList()
-  const picked = useRoute((r) => r.route.part) || last
-  const wide = useWide()
-  const box = useRef<HTMLDivElement>(null)
+  const s = useStore()
+  const { people, joiners, branches } = s
+  const { find, filter, dept, branch } = useList()
+  const [ticked, tick] = useState<string[]>([])
   const q = find.trim().toLowerCase()
-  const fits = (x: { name: string; role: string; department: string }, id = '') => (!dept || x.department === dept) && `${x.name} ${id} ${x.role} ${x.department}`.toLowerCase().includes(q)
   const test = FILTERS.find((f) => f.name === filter)?.test
-  const shown = [...people].sort((a, b) => a.name.localeCompare(b.name)).filter((p) => (!test || test(p)) && fits(p, p.id))
-  const joiners = wide && !test ? joinersFirst(everyJoiner).filter((j) => fits(j)) : []
-  // Whoever was picked, unless the search has hidden them.
-  const joiner = joiners.find((j) => j.id === picked)
-  const person = joiner ? undefined : (shown.find((p) => p.id === picked) ?? shown[0])
-  const open = joiner ?? person ?? joiners[0]
-  const choose = (id: string) => (wide ? pick(id) : go('people', id))
-
-  // Whoever is open, their row starts in view.
-  useEffect(() => {
-    const row = box.current?.querySelector<HTMLElement>('[aria-current]')
-    if (row && box.current) box.current.scrollTop = row.offsetTop - box.current.clientHeight / 2 + row.offsetHeight / 2
-  }, [wide])
-
-  const arrows = (e: React.KeyboardEvent) => {
-    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
-    const rows = [...(box.current?.querySelectorAll<HTMLElement>('button.prow') ?? [])]
-    const next = rows[rows.indexOf(document.activeElement as HTMLElement) + step]
-    if (!step || !next) return
-    e.preventDefault()
-    next.focus()
-    if (wide) next.click()
-  }
-
+  const shown = [...people].sort((a, b) => a.name.localeCompare(b.name))
+    .filter((p) => (!test || test(p)) && (!dept || p.department === dept) && (!branch || p.branch === branch) && `${p.name} ${p.id} ${p.role} ${p.department}`.toLowerCase().includes(q))
+  // Someone hidden by a filter is not exported by surprise.
+  const chosen = shown.filter((p) => ticked.includes(p.id))
+  const all = shown.length > 0 && chosen.length === shown.length
+  const names = (l: string[]) => l.map((v) => ({ value: v, name: v }))
+  const active = people.filter((p) => !hasLeft(p) && !joinsLater(p))
+  const missing = people.filter((p) => !hasLeft(p) && missingDetails(p).length)
+  const due = people.filter((p) => !hasLeft(p) && p.appraisalDue)
+  const waiting = joiners.filter((j) => !j.note)
+  const next = waiting.map((j) => j.since).sort()[0]
+  const stats = [
+    { name: 'Active employees', n: active.length, note: `In ${count(new Set(active.map((p) => p.department)).size, 'department')}` },
+    { name: 'Waiting to join', n: waiting.length, note: next ? `${next > TODAY ? 'Joins' : 'Joined'} ${dayMonth(next)}` : 'Nobody right now' },
+    { name: 'Missing details', n: missing.length, note: missing.some(missingBank) ? 'Bank accounts are needed for pay' : missing.length ? 'Add them on their page' : 'Everything is filled in' },
+    { name: 'Appraisal due', n: due.length, note: due.length ? 'Yearly raise to decide' : 'Nobody right now' },
+  ]
   return (
     <div className="stack">
-      <PageHead title="People" text={shown.length === people.length ? count(people.length, 'person', 'people') : `${shown.length} of ${count(people.length, 'person', 'people')}`}>
-        {shown.length > 0 && <Button kind="white" icon={Download} onClick={() => { saveCsv(fileName(company, 'people'), peopleRows(shown)); say(savedText('People')) }}>Export CSV</Button>}
+      <PageHead title="People" text="">
+        {shown.length > 0 && <Button kind="white" icon={Download} onClick={() => { saveCsv(fileName(s.company.name, 'people'), peopleRows(chosen.length ? chosen : shown)); say(savedText('People')) }}>{chosen.length ? `Export ${chosen.length} chosen` : 'Export CSV'}</Button>}
         <AddPeople />
       </PageHead>
-      {!wide && <JoinersCard />}
-      {!people.length && !joiners.length ? <p className="empty">Nobody here yet. Add your first person.</p> : (
-        <div className="duo">
-          <Card className="plist">
-            <div className="tools">
-              <div className="search"><Icon of={Search} /><input className="input" aria-label="Search people" placeholder="Name, designation or ID" value={find} onChange={(e) => useList.setState({ find: e.target.value })} /></div>
-              <Choice label="Department" value={dept} all="All departments" options={departments.map((d) => ({ value: d, name: d }))} onChange={(v) => useList.setState({ dept: v })} />
-              <Choice label="Show" value={filter} all="Everyone" options={FILTERS.map((f) => ({ value: f.name, name: `${f.name} (${people.filter(f.test).length})` }))} onChange={(v) => useList.setState({ filter: v })} />
-            </div>
-            <div className="pscroll" ref={box} onKeyDown={arrows}>
-              {joiners.map((j) => <Row key={j.id} who={j} on={open === j} tag={j.note ? <Tag tone="amber">Sent back</Tag> : <Tag tone="blue">Waiting to join</Tag>} onClick={() => choose(j.id)} />)}
-              {shown.map((p) => <Row key={p.id} who={p} on={wide && open === p} tag={listTag(p)} onClick={() => choose(p.id)} />)}
-              {!shown.length && !joiners.length && <p className="empty">Nobody matches.</p>}
-            </div>
-          </Card>
-          {wide && open && <section className="pview" tabIndex={0} aria-label={open.name} key={open.id}>{person ? <Person id={person.id} beside={<Glance person={person} />} /> : <JoinerProfile joiner={open as Joiner} />}</section>}
-        </div>
+      {people.length > 0 && <div className="counts">{stats.map((x) => <Card className="pad" key={x.name}><p>{x.name}</p><p className="key">{x.n}</p><p className="soft small">{x.note}</p></Card>)}</div>}
+      <Joining />
+      {!people.length ? !joiners.length && <p className="empty">Nobody here yet. Add your first person.</p> : (
+        <Card className="ptable">
+          <div className="tools">
+            <div className="search"><Icon of={Search} /><input className="input" aria-label="Search people" placeholder="Name, ID or designation" value={find} onChange={(e) => useList.setState({ find: e.target.value })} /></div>
+            {branches.length > 1 && <Choice label="Branch" value={branch} all="All branches" options={names(branches.map((b) => b.name))} onChange={(v) => useList.setState({ branch: v })} />}
+            <Choice label="Department" value={dept} all="All departments" options={names(s.company.departments)} onChange={(v) => useList.setState({ dept: v })} />
+            <Choice label="Status" value={filter} all="All statuses" options={FILTERS.map((f) => ({ value: f.name, name: `${f.name} (${people.filter(f.test).length})` }))} onChange={(v) => useList.setState({ filter: v })} />
+            <span className="right soft num" aria-live="polite">{shown.length} of {people.length} shown</span>
+            {(q || filter || dept || branch) && <Button icon={X} onClick={() => useList.setState(NONE)}>Clear</Button>}
+          </div>
+          <table>
+            <thead><tr>
+              <th className="tick"><label><input type="checkbox" aria-label="Choose everyone shown" checked={all} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && !all }} onChange={() => tick(all ? [] : shown.map((p) => p.id))} /></label></th>
+              <th>Employee</th><th className="wideonly">Role and department</th><th className="wideonly">Branch</th><th>Status</th><th className="wideonly"><span className="sr">Contact</span></th>
+            </tr></thead>
+            <tbody>{shown.map((p) => (
+              <tr key={p.id} onClick={() => go('people', p.id)} className={ticked.includes(p.id) ? 'on' : ''}>
+                <td className="tick" onClick={(e) => e.stopPropagation()}><label><input type="checkbox" aria-label={`Choose ${p.name}`} checked={ticked.includes(p.id)} onChange={() => tick(ticked.includes(p.id) ? ticked.filter((x) => x !== p.id) : [...ticked, p.id])} /></label></td>
+                <th scope="row"><button className="pname" onClick={(e) => { e.stopPropagation(); go('people', p.id) }}><Avatar name={p.name} /><span><b>{p.name}</b><small><span className="wideonly">{p.id}</span><span className="slimonly">{p.role}</span></small></span></button></th>
+                <td className="wideonly">{p.role}<span className="soft">, {p.department}</span></td>
+                <td className="wideonly">{p.branch}</td>
+                <td>{statusOf(p)}</td>
+                <td className="wideonly acts" onClick={(e) => e.stopPropagation()}><Contact person={p} /></td>
+              </tr>
+            ))}</tbody>
+          </table>
+          {!shown.length && <p className="empty">Nobody matches.</p>}
+        </Card>
       )}
     </div>
   )
 }
 
-const Row = ({ who, on, tag, onClick }: { who: { name: string; role: string }; on: boolean; tag: ReactNode; onClick: () => void }) => (
-  <button className="prow" aria-current={on || undefined} onClick={onClick}><Avatar name={who.name} /><span className="grow"><b>{who.name}</b><p>{who.role}</p></span>{tag}</button>
-)
+function Contact({ person: { name, details: d } }: { person: TPerson }) {
+  const copy = async () => { try { await navigator.clipboard.writeText(mobileText(d.mobile)); say('Number copied') } catch { say(`Copying is blocked here. The number is ${mobileText(d.mobile)}.`) } }
+  if (!d.mobile && !d.email) return null
+  return (
+    <Menu trigger={<Button icon={Ellipsis} aria-label={`Contact ${name}`} />}>
+      {d.mobile && <MenuItem onSelect={() => { location.href = `tel:+91${normalise(d.mobile)}` }}><Icon of={Phone} />Call</MenuItem>}
+      {d.email && <MenuItem onSelect={() => { location.href = `mailto:${encodeURIComponent(d.email)}` }}><Icon of={Mail} />Email</MenuItem>}
+      {d.mobile && <MenuItem onSelect={copy}><Icon of={Copy} />Copy mobile number</MenuItem>}
+    </Menu>
+  )
+}
 
-/** What needs attention and the first things people look for, above the full record. */
-function Glance({ person: p }: { person: TPerson }) {
+/** What needs attention, at the top of someone's page. */
+export function Notes({ person: p }: { person: TPerson }) {
   const missing = missingDetails(p)
   const notes: { tone: 'amber' | 'red' | 'blue'; text: string }[] = []
   if (p.lastDay) notes.push({ tone: 'amber', text: hasLeft(p) ? `Left on ${fullDate(p.lastDay)}` : `Last day is ${fullDate(p.lastDay)}` })
   if (missing.length) notes.push({ tone: missingBank(p) ? 'red' : 'amber', text: `Missing: ${missing.join(', ')}` })
   if (p.appraisalDue) notes.push({ tone: 'blue', text: 'Yearly appraisal is due' })
-  return (
-    <>
-      {notes.map((n) => <p className={`pnote ${n.tone}`} key={n.text}><Icon of={n.tone === 'blue' ? CalendarClock : TriangleAlert} />{n.text}</p>)}
-      <Card className="pad"><dl className="pfacts">
-        <Fact name={joinsLater(p) ? 'Joins' : 'Joining date'}>{fullDate(p.since)}</Fact>
-        <Fact name="Tenure">{joinsLater(p) ? 'Not started yet' : tenure(p)}</Fact>
-        <Fact name="Department">{p.department}</Fact>
-        <Fact name="Employee ID">{p.id}</Fact>
-      </dl></Card>
-    </>
-  )
+  return notes.map((n) => <p className={`pnote ${n.tone}`} key={n.text}><Icon of={n.tone === 'blue' ? CalendarClock : TriangleAlert} />{n.text}</p>)
 }
-
-function JoinerProfile({ joiner: j }: { joiner: Joiner }) {
-  const d = j.details
-  return (
-    <div className="stack">
-      <Card className="iris profile">
-        <Avatar name={j.name} size="l" />
-        <div className="grow">
-          <h2>{j.name}</h2>
-          <p className="soft">{j.role}, {j.department}</p>
-          <div className="contact"><span><Icon of={Phone} />{mobileText(d.mobile)}</span>{d.email && <span><Icon of={Mail} />{d.email}</span>}</div>
-        </div>
-        <JoinerActions joiner={j} onIn={pick} />
-      </Card>
-      <p className={`pnote ${j.note ? 'amber' : 'blue'}`}><Icon of={Hourglass} />{j.note ? `Sent back. You said: “${j.note}”` : `Waiting to join. Sent on ${fullDate(j.sent)}`}</p>
-      <Card className="pad">
-        <CardHead icon={IdCard} title="Details" />
-        <Pair name="Joining date">{fullDate(j.since)}</Pair>
-        <Pair name="Date of birth">{fullDate(d.dob)}</Pair>
-        <Pair name="PAN">{mask(d.pan)}</Pair>
-        <Pair name="Aadhaar">{mask(d.aadhaar)}</Pair>
-        <Pair name="UAN for PF">{d.uan === NO_UAN ? 'Doesn’t have one yet' : groups(d.uan)}</Pair>
-        <Pair name="Bank account">{mask(d.account) || 'Adding it later'}</Pair>
-        {d.ifsc && <Pair name="IFSC code">{d.ifsc}</Pair>}
-      </Card>
-    </div>
-  )
-}
-
-const Fact = ({ name, children }: { name: string; children: ReactNode }) => <div><dt>{name}</dt><dd>{children}</dd></div>
 
 const BLANK = { name: '', dob: '', mobile: '', role: '', department: '', branch: '', pan: '', aadhaar: '', pay: '', since: REAL ? TODAY : '2027-01-04' }
 

@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRightLeft, BadgeCheck, Banknote, Briefcase, ChevronRight, DoorOpen, History, IdCard, KeyRound, Landmark, LogIn, Mail, Pencil, Phone, TrendingUp, Undo2, UserRoundPen, Wallet, type LucideIcon } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Ring } from '@/charts/charts'
 import { PERIOD, TODAY } from '@/data/seed'
 import { checkDetails, checkEmail, checkIfsc, checkUnique, clean, NO_UAN } from '@/lib/checks'
@@ -10,13 +10,13 @@ import { canWithdraw, currentPay, finalPaid, giveAdvance, joinsLater, recordChan
 import type { Details, Person as TPerson } from '@/types'
 import { DateField } from '@/ui/calendar'
 import { Avatar, Button, Card, CardHead, Chip, Field, Form, Icon, Pair, Pop, say, Select, Switch, Tag, useMistake } from '@/ui/kit'
-import { personTag, tenure } from './People'
+import { Notes, tenure } from './People'
 import { DocumentsCard } from './Documents'
 import { FirstLogin } from './FirstLogin'
 import { EducationCard, WorkCard } from './PersonLists'
 
-/** The full record: a page of its own, or beside the list with what to see first passed in. */
-export function Person({ id, beside }: { id: string; beside?: ReactNode }) {
+/** The full record. */
+export function Person({ id }: { id: string }) {
   const s = useStore()
   const fromPay = useRoute((r) => r.route.extra) === 'bank'
   const [editing, setEditing] = useState(fromPay)
@@ -26,17 +26,17 @@ export function Person({ id, beside }: { id: string; beside?: ReactNode }) {
   const back = () => (fromPay ? go('month', s.locked ? 'pay' : 'check', '', -1) : go('people', '', '', -1))
   return (
     <div className="stack">
-      {!beside && <div><Button kind="white" icon={ArrowLeft} onClick={back}>{fromPay ? PERIOD.label : 'People'}</Button></div>}
+      <div><Button kind="white" icon={ArrowLeft} onClick={back}>{fromPay ? PERIOD.label : 'People'}</Button></div>
       <Card className="iris profile">
         <Avatar name={p.name} size="l" />
         <div className="grow">
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>{beside ? <h2>{p.name}</h2> : <><h1 tabIndex={-1}>{p.name}</h1>{personTag(p)}</>}</div>
-          <p className="soft">{p.role}{!beside && `, ${p.department}. ${p.id}`}</p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}><h1 tabIndex={-1}>{p.name}</h1></div>
+          <p className="soft">{p.role}, {p.department}. {p.id}</p>
           <div className="contact"><span><Icon of={Phone} />{mobileText(p.details.mobile)}</span>{p.details.email && <span><Icon of={Mail} />{p.details.email}</span>}</div>
         </div>
-        <RecordChange person={p} main={!beside} />
+        <RecordChange person={p} />
       </Card>
-      {beside}
+      <Notes person={p} />
       {/* In one column, history and the advance come after the cards on the right. */}
       <div className="facing">
         <div className="facingin">
@@ -70,7 +70,7 @@ export function Person({ id, beside }: { id: string; beside?: ReactNode }) {
             <Card className="deep pad">
               <div className="cardhead"><span className="chip glass"><Icon of={Briefcase} /></span><h3>Monthly pay</h3></div>
               <p className="key">{rupees(currentPay(p))}</p>
-              <p className="soft small" style={{ marginTop: 8 }}>{p.payLater ? `${rupees(p.payLater.pay)} from ${dayMonth(p.payLater.from)}` : p.raise ? `Was ${rupees(p.pay)} until ${p.raise.fromDay - 1} ${PERIOD.name}` : joinsLater(p) ? `Joins ${fullDate(p.since)}` : beside ? '' : `Joined ${fullDate(p.since)}. ${tenure(p)}`}</p>
+              <p className="soft small" style={{ marginTop: 8 }}>{p.payLater ? `${rupees(p.payLater.pay)} from ${dayMonth(p.payLater.from)}` : p.raise ? `Was ${rupees(p.pay)} until ${p.raise.fromDay - 1} ${PERIOD.name}` : joinsLater(p) ? `Joins ${fullDate(p.since)}` : `Joined ${fullDate(p.since)}. ${tenure(p)}`}</p>
               {s.branches.length > 1 && <p className="soft small" style={{ marginTop: 16 }}>{p.branch}</p>}
             </Card>
             <WorkCard person={p} />
@@ -119,8 +119,7 @@ const KINDS: { kind: Change['kind']; name: string; icon: LucideIcon }[] = [
   { kind: 'transfer', name: 'Transfer', icon: ArrowRightLeft }, { kind: 'exit', name: 'Resignation or exit', icon: DoorOpen }, { kind: 'withdraw', name: 'Withdraw resignation', icon: Undo2 },
 ]
 
-/** Beside the list, Add people is the one blue button. */
-function RecordChange({ person: p, main }: { person: TPerson; main: boolean }) {
+function RecordChange({ person: p }: { person: TPerson }) {
   const s = useStore()
   const [kind, setKind] = useState<Change['kind'] | null>(null)
   const [f, set] = useState({ pay: '', role: '', branch: '', department: '', date: TODAY, remark: '' })
@@ -143,7 +142,7 @@ function RecordChange({ person: p, main }: { person: TPerson; main: boolean }) {
     say('Recorded')
   }
   return (
-    <Pop title={current?.name ?? 'What changed?'} onOpen={(o) => { if (o) { setKind(null); m.clear() } }} trigger={<Button kind={main ? 'main' : 'dark'} icon={UserRoundPen}>Record a change</Button>}>
+    <Pop title={current?.name ?? 'What changed?'} onOpen={(o) => { if (o) { setKind(null); m.clear() } }} trigger={<Button kind="main" icon={UserRoundPen}>Record a change</Button>}>
       {(close) => !kind ? (
         <div style={{ margin: '8px -8px -8px' }}>{kinds.map((k) => <button key={k.kind} className="option" onClick={() => choose(k.kind)}><Icon of={k.icon} />{k.name}<Icon of={ChevronRight} /></button>)}{p.lastDay && !canWithdraw(s, p) && <p className="small soft" style={{ padding: '8px 14px' }}>{finalPaid(s, p.id) ? 'Final pay is saved' : 'The last day has passed'}, so the resignation can’t be withdrawn.</p>}</div>
       ) : (
