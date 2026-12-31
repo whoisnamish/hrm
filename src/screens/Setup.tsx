@@ -1,4 +1,4 @@
-import { ArrowLeft, Briefcase, Building2, CalendarCheck, CalendarHeart, Check, ChevronRight, Clock3, IndianRupee, Landmark, MapPin, Minus, Network, Palmtree, PieChart, Plus, ShieldCheck, Stethoscope, Trash2, Umbrella, X, type LucideIcon } from 'lucide-react'
+import { Files, ArrowLeft, Briefcase, Building2, CalendarCheck, CalendarHeart, Check, ChevronRight, Clock3, IndianRupee, Landmark, MapPin, Minus, Network, Palmtree, PieChart, Plus, ShieldCheck, Stethoscope, Trash2, Umbrella, X, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { PERIOD, STATES, TODAY } from '@/data/seed'
 import { REAL } from '@/clock'
@@ -10,6 +10,7 @@ import { inUse, onPayroll, saveRule, update, useStore, type RuleKind, type State
 import type { Branch, LeaveType } from '@/types'
 import { DateField } from '@/ui/calendar'
 import { Avatar, Button, Card, CardHead, Chip, Drawer, Field, Form, Icon, PageHead, Pair, Pop, Reveal, say, Select, Tag, useMistake } from '@/ui/kit'
+import { DocumentsCard } from './Documents'
 import { useWide } from './People'
 
 const nth = (n: number) => n + ([11, 12, 13].includes(n) ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'))
@@ -23,6 +24,7 @@ const PARTS: { key: string; name: string; icon: LucideIcon; now: (s: State) => s
   { key: 'hours', name: 'Hours and pay day', icon: Clock3, now: (s) => `${s.hours.start} to ${s.hours.end}, paid by the ${nth(s.payDay)}`, view: Hours },
   { key: 'pay-rules', name: 'Pay rules', icon: IndianRupee, now: ({ rules: r }) => `PF ${r.pfRate ? r.pfRate + '%' : 'off'}, ESI ${r.esiRate ? r.esiRate + '%' : 'off'}, tax ${r.professionalTax ? rupees(r.professionalTax) : 'off'}`, view: PayRules },
   { key: 'leave-types', name: 'Leave types', icon: Palmtree, now: (s) => s.leaveTypes.map((t) => `${t.name.replace(/ leave$/i, '')} ${t.days}`).join(', '), view: LeaveTypes },
+  { key: 'documents', name: 'Company documents', icon: Files, now: (s) => { const n = s.documents.filter((d) => !d.person).length; return n ? `${count(n, 'document')} for everyone` : 'Nothing added yet' }, view: () => <DocumentsCard /> },
   { key: 'access', name: 'Access', icon: ShieldCheck, now: (s) => count(s.access.length, 'person', 'people'), view: Access },
 ]
 

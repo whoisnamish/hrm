@@ -22,6 +22,8 @@ Then open the address it prints and sign in, or choose "Look around with made-up
 - **Payroll:** each salary split into basic, HRA and special allowance, with deductions. Payslips, a bank file and a PF and ESI file.
 - **People:** a list with each person's full record beside it, and checks for wrong or repeated mobile, PAN, Aadhaar and UAN numbers. Education, previous work, joining and leaving.
 - **Leave:** requests, balances and a report.
+- **Sales:** HR sets each salesperson's target for the month. The Sales team adds its own sales, and the whole team sees who sold what. It shows for companies with a department that has Sales in its name.
+- **Documents:** offer letters and agreements on each person's record, which only HR and that person can open. HR can ask them to agree to one. Rules for everyone are in Setup.
 - **Setup:** company details for payslips and returns, departments, branches, working hours, pay day, pay rules, leave types and who has HR access.
 - **Joining:** a new person chooses "Join your company" on the sign-in page, enters the company code and fills in their own details. HR reviews them under People, sets the pay and approves, or sends them back with a message.
 - **Employee's side:** one Home page with today's check-in, leave, attendance and pay. Each card opens its full version, down to how a payslip was worked out. Their own details are on a second page. They can change their contact details and fill in what is missing. HR changes the rest.

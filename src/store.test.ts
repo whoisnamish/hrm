@@ -250,3 +250,37 @@ it('carries raises, advances and planned rates into the next month', () => {
   // Opening the month twice changes nothing more.
   expect(store.nextMonth({ ...now(), people: n.people }).people.find((p) => p.name === 'Vikram Singh')!.pay).toBe(48000)
 })
+
+it('keeps targets by month and adds up only that month’s sales', () => {
+  store.setTargets('2027-01', { EMP011: 600000, EMP002: 0 })
+  expect(now().targets['2027-01']).toMatchObject({ EMP011: 600000 })
+  expect(now().targets['2027-01']).not.toHaveProperty('EMP002')
+  expect(now().targets['2026-12']!.EMP002).toBe(450000)
+  store.addSale({ person: 'EMP011', day: '2027-01-01', amount: 50000, customer: 'Asha Traders', note: '' })
+  expect(store.soldBy(now(), '2027-01', 'EMP011')).toBe(50000)
+  expect(store.soldBy(now(), '2026-12', 'EMP011')).toBe(96000 + 210000 + 228000)
+  store.removeSale(now().sales[0]!.id)
+  expect(store.soldBy(now(), '2027-01')).toBe(0)
+})
+
+it('finds the Sales team by department name', () => {
+  expect(['Sales', 'Sales and Marketing', 'Field sales'].every(store.sells)).toBe(true)
+  expect(['Wholesalers', 'Support', 'Salesforce'].some(store.sells)).toBe(false)
+  expect(store.sellers(now())).toHaveLength(5)
+})
+
+it('asks for agreement once and writes documents into the history', () => {
+  expect(store.toAgree(now(), 'EMP017').map((d) => d.title)).toEqual(['Laptop agreement'])
+  store.agreeTo(4)
+  expect(store.toAgree(now(), 'EMP017')).toEqual([])
+  store.addDocument({ person: 'EMP017', title: 'New contract', file: 'c.pdf', size: 9, path: 'x', ask: true })
+  expect(now().history[0]).toMatchObject({ person: 'EMP017', title: 'Document added', remark: 'New contract' })
+  store.removeDocument(now().documents[0]!.id)
+  expect(now().history[0]!.title).toBe('Document removed')
+})
+
+it('gives an older saved sample its sales, and an older test company none', () => {
+  const { sales: _s, targets: _t, documents: _d, ...old } = now()
+  expect(store.migrate(old, 4).sales.length).toBeGreaterThan(0)
+  expect(store.migrate({ ...old, sample: false }, 4)).toMatchObject({ sales: [], targets: {}, documents: [] })
+})

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useDragControls } from 'motion/react'
-import { AlarmClock, Banknote, BriefcaseBusiness, CalendarCheck, CalendarDays, CalendarHeart, Cake, ChevronLeft, ChevronRight, Check, Clock, Coffee, DoorOpen, Download, Hourglass, House, IdCard, IndianRupee, ListTodo, Palmtree, Pencil, Plus, ReceiptText, ScrollText, SquareUser, Undo2, Wallet, type LucideIcon } from 'lucide-react'
+import { AlarmClock, Banknote, BriefcaseBusiness, CalendarCheck, CalendarDays, CalendarHeart, Cake, ChevronLeft, ChevronRight, Check, Clock, Coffee, DoorOpen, Download, Hourglass, House, IdCard, IndianRupee, ListTodo, Palmtree, Pencil, Plus, ReceiptText, ScrollText, SquareUser, Target, FileText, Undo2, Wallet, type LucideIcon } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import { useState, useSyncExternalStore } from 'react'
 import { Ring } from '@/charts/charts'
@@ -10,7 +10,7 @@ import { fileName, payslips, save, savedText } from '@/lib/files'
 import { count, days, first, groups, mask, mobileText, normalise, rupees } from '@/lib/format'
 import { go, MY_PLACES, swap, useRoute, type MyPlace } from '@/router'
 import {
-  balance, branchOf, canWithdraw, currentPay, employee, isLate, joinsLater, known, lastSalary, leaveEffect, leaveName, mayChange, missingDetails, onPayroll, recordChange, requestLeave, row, salary, saveMine, useStore, withdraw, type NewLeave, type State,
+  balance, branchOf, canWithdraw, currentPay, employee, isLate, joinsLater, known, lastSalary, leaveEffect, leaveName, mayChange, missingDetails, onPayroll, recordChange, requestLeave, row, salary, saveMine, sells, toAgree, useStore, withdraw, type NewLeave, type State,
 } from '@/store'
 import type { DayStatus, Details, PayResult, Person } from '@/types'
 import { DateField } from '@/ui/calendar'
@@ -18,6 +18,8 @@ import { Avatar, Button, Card, CardHead, Chip, Drawer, Field, Form, Icon, PageHe
 import { Working } from '@/ui/payslip'
 import { Frame } from './Frame'
 import { LeaveForm, LeaveTag } from './Leave'
+import { MyDocuments } from './Documents'
+import { Sales } from './Sales'
 import { LETTER, STATUS } from './month/Attendance'
 import { tenure } from './People'
 import { EducationCard, WorkCard } from './PersonLists'
@@ -25,17 +27,20 @@ import { EducationCard, WorkCard } from './PersonLists'
 /** An employee's own side: their leave, attendance, pay and details. Nothing about anyone else. */
 const useMe = () => useStore((s) => employee(s)!)
 
-const VIEWS: Record<MyPlace, () => React.ReactNode> = { 'my-home': Home, 'my-details': MyDetails }
+const VIEWS: Record<MyPlace, () => React.ReactNode> = { 'my-home': Home, 'my-sales': Sales, 'my-details': MyDetails }
 
 export function Employee() {
   const me = useMe()
   const at = useRoute((r) => r.route.place)
-  const place = MY_PLACES.find((p) => p === at) ?? 'my-home'
+  const selling = sells(me.department)
+  const place = MY_PLACES.find((p) => p === at && (p !== 'my-sales' || selling)) ?? 'my-home'
   const left = missingDetails(me).length
+  const agree = useStore((s) => toAgree(s, me.id).length)
   const View = VIEWS[place]
   return (
     <Frame place={place} id={place + me.id} name={me.name} note={me.id} nav={[
-      { place: 'my-home', name: 'Home', icon: House }, { place: 'my-details', name: 'My details', icon: SquareUser, badge: left, badgeText: `${left} missing` },
+      { place: 'my-home', name: 'Home', icon: House }, ...(selling ? [{ place: 'my-sales' as const, name: 'Sales', icon: Target }] : []),
+      { place: 'my-details', name: 'My details', icon: SquareUser, badge: left + agree, badgeText: [left && `${left} missing`, agree && `${count(agree, 'document')} to agree to`].filter(Boolean).join(', ') },
     ]}>
       <View />
     </Frame>
@@ -57,6 +62,7 @@ function Home() {
   const latest = payslipsOf(s, me)[0]
   const branch = branchOf(s, me)
   const missing = missingDetails(me)
+  const papers = toAgree(s, me.id)
   const waiting = s.requests.filter((r) => r.person === me.id && r.state === 'waiting')
   // Leave that is still ahead shows under Coming up.
   const answered = s.requests.filter((r) => r.person === me.id && r.state !== 'waiting' && !(r.state === 'approved' && r.to >= TODAY)).sort((a, b) => b.from.localeCompare(a.from)).slice(0, 3)
@@ -106,9 +112,10 @@ function Home() {
           <CardHead icon={ListTodo} title="For you" />
           <div className="rows">
             {missing.length > 0 && <button className="row" style={{ flexWrap: 'nowrap' }} onClick={() => go('my-details')}><Chip icon={SquareUser} tone="amber" /><span className="grow"><b>Fill in your details</b><p>{missing.map((x, i) => (x === 'UAN' || !i ? x : x.toLowerCase())).join(', ')}</p></span><Icon of={ChevronRight} /></button>}
+            {papers.map((d) => <button key={d.id} className="row" style={{ flexWrap: 'nowrap' }} onClick={() => go('my-details')}><Chip icon={FileText} tone="amber" /><span className="grow"><b>{d.title}</b><p>Read it and agree to it</p></span><Icon of={ChevronRight} /></button>)}
             {waiting.map((r) => <button key={r.id} className="row" style={{ flexWrap: 'nowrap' }} onClick={() => go('my-home', 'leave')}><Chip icon={Hourglass} tone="amber" /><span className="grow"><b>{spanText(r.from, r.to)}</b><p>{leaveName(s, r.type)}, waiting for HR</p></span><Icon of={ChevronRight} /></button>)}
             {answered.map((r) => <div key={r.id} className="row" style={{ flexWrap: 'nowrap' }}><Chip icon={Palmtree} /><span className="grow"><b>{spanText(r.from, r.to)}</b><p>{leaveName(s, r.type)}{r.remark && `. HR said: “${r.remark}”`}</p></span><LeaveTag state={r.state} /></div>)}
-            {!missing.length && !waiting.length && !answered.length && <p className="empty">Nothing is waiting.</p>}
+            {!missing.length && !papers.length && !waiting.length && !answered.length && <p className="empty">Nothing is waiting.</p>}
           </div>
         </Card>
         <Card>
@@ -191,7 +198,7 @@ function PaySplit({ pay }: { pay: PayResult }) {
     { name: 'Income tax', value: pay.tds, colour: '#3a3a3f' }, { name: 'Professional tax', value: pay.professionalTax, colour: '#e2a33c' }, { name: 'Advance paid back', value: pay.recovery, colour: '#d9786f' },
   ].filter((p) => p.value > 0)
   return (
-    <div className="paysplit">
+    <div className="homesplit">
       <div className="split" aria-hidden>{parts.map((p) => <i key={p.name} style={{ flexGrow: p.value, background: p.colour }} />)}</div>
       <div className="splitrows">{parts.map((p) => <Pair key={p.name} name={<><i style={{ background: p.colour }} />{p.name}</>}>{rupees(p.value)}</Pair>)}<Pair total name="Earned">{rupees(pay.wages + pay.reimbursement)}</Pair></div>
     </div>
@@ -445,7 +452,7 @@ function MyDetails() {
             <Pair name="IFSC code">{d.ifsc || <Tag tone="red">Missing</Tag>}</Pair>
           </>}
         </Card>
-        <div className="stack"><EducationCard person={p} /><WorkCard person={p} /></div>
+        <div className="stack"><MyDocuments person={p} /><EducationCard person={p} /><WorkCard person={p} /></div>
       </div>
     </div>
   )

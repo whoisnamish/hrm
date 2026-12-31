@@ -11,6 +11,7 @@ import type { Details, Person as TPerson } from '@/types'
 import { DateField } from '@/ui/calendar'
 import { Avatar, Button, Card, CardHead, Chip, Field, Form, Icon, Pair, Pop, say, Select, Switch, Tag, useMistake } from '@/ui/kit'
 import { personTag, tenure } from './People'
+import { DocumentsCard } from './Documents'
 import { FirstLogin } from './FirstLogin'
 import { EducationCard, WorkCard } from './PersonLists'
 
@@ -74,6 +75,7 @@ export function Person({ id, beside }: { id: string; beside?: ReactNode }) {
             </Card>
             <WorkCard person={p} />
             <EducationCard person={p} />
+            <DocumentsCard person={p} />
             <Card className="pad">
               <CardHead icon={KeyRound} title="Login"><span className="right"><ResetLogin person={p} /></span></CardHead>
               <p className="soft">Signs in with {p.id} or their mobile number.</p>

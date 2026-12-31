@@ -629,6 +629,18 @@ body:has(.paper-sheet) .sample { display: none; }
 .minimonth .L { background: var(--green); }
 .minimonth .WO, .minimonth .H, .minimonth .X { background: var(--fill-soft); }
 .minimonth .now { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--blue); }
+.monthpick { display: flex; align-items: center; gap: 12px; }
+.monthpick h2 { min-width: 168px; text-align: center; }
+.goal { height: 10px; border-radius: 5px; background: var(--fill); overflow: hidden; }
+.goal i { display: block; height: 100%; border-radius: 5px; background: var(--blue); transition: width 0.25s var(--move); }
+.goal.met i { background: var(--green); }
+.deep .goal { background: #ffffff33; } .deep .goal i, .deep .goal.met i { background: #fff; }
+.soldcard { display: grid; gap: 10px; }
+.sellerline { display: flex; justify-content: space-between; gap: 12px; }
+.seller .goal { margin: 8px 0 4px; height: 8px; }
+.row.seller, .row.docrow { flex-wrap: nowrap; }
+.docacts { display: flex; gap: 4px; flex: none; }
+.docrow .tag { margin-top: 6px; }
 .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; padding: 0 24px 24px; }
 .week > div { display: grid; justify-items: center; gap: 2px; padding: 12px 4px; border-radius: 16px; background: var(--fill-soft); font-size: 13px; line-height: 18px; color: var(--soft); }
 .week b { font-size: 20px; line-height: 26px; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -646,8 +658,8 @@ body:has(.paper-sheet) .sample { display: none; }
 .arrivals .late { background: #d98a1f; box-shadow: 0 0 0 4px var(--amber-tint); }
 .arrivals small { position: absolute; top: 194px; width: 100%; text-align: center; font-size: 13px; line-height: 18px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .homepad { padding-top: 20px; }
-.paysplit .split { height: 14px; margin: 8px 0 12px; }
-.paysplit .split i { border-radius: 7px; }
+.homesplit .split { height: 14px; margin: 8px 0 12px; }
+.homesplit .split i { border-radius: 7px; }
 .drawer:has(.panel), .paper-sheet:has(.panel) { background: var(--pearl); }
 .panel { margin-top: 20px; }
 .panel h3 { margin-top: 0; }
@@ -671,7 +683,8 @@ body:has(.paper-sheet) .sample { display: none; }
   .side { position: fixed; z-index: 20; inset: auto 0 0; height: auto; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); box-shadow: 0 -1px 0 var(--line-soft), 0 -12px 24px -16px #1c1c1e26; }
   .side .brand { display: none; }
   .nav { grid-template-columns: repeat(var(--n), 1fr); gap: 0; }
-  .nav button { flex-direction: column; justify-content: center; gap: 2px; height: 56px; padding: 0; font-size: 12px; line-height: 16px; border-radius: 18px; }
+  .nav button { flex-direction: column; justify-content: center; gap: 2px; height: 56px; padding: 0; font-size: 12px; white-space: nowrap; line-height: 16px; border-radius: 18px; }
+  .nav:has(button:nth-of-type(6)) button { font-size: 10.5px; letter-spacing: -0.02em; }
   .nav button[aria-current] { color: var(--blue-ink); }
   .nav .knob { height: 56px; width: calc(100% / var(--n)); border-radius: 18px; background: var(--blue-tint); box-shadow: none; }
   .badge, [aria-current] .badge { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; background: var(--blue); color: #fff; }
@@ -709,7 +722,7 @@ body:has(.paper-sheet) .sample { display: none; }
   .cardhead { flex-wrap: wrap; }
   .cardhead .legend.right { margin: 0; width: 100%; }
   .sample .soft { display: none; }
-  .sample { padding-left: 4px; }
+  .sample { padding-left: 4px; gap: 0; } .sample .btn { padding: 0 10px; } .sample .btn:not(:last-child) .icon { display: none; }
   .tabscroll { overflow: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; }
   .tabscroll .tabs { max-width: none; }
   .drawer { inset: auto 0 0; width: 100%; max-height: 94dvh; border-radius: 28px 28px 0 0; padding: 20px 20px 28px; }

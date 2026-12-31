@@ -3,8 +3,9 @@ import { createClient, type User } from '@supabase/supabase-js'
 import { create } from 'zustand'
 import { openPeriod, REAL, indiaToday } from '@/clock'
 import { PERIOD, TODAY } from '@/data/seed'
-import { blank, newCompany, nextMonth, saveWith, useStore, type Hint, type JoinForm, type NewCompany, type State } from '@/store'
-import type { HistoryEntry, Joiner, LeaveRequest, Mark, PayResult, Person } from '@/types'
+import { blank, newCompany, nextMonth, saveWith, useStore, type Hint, type JoinForm, type NewCompany, type Seller, type State } from '@/store'
+import { shiftMonth } from '@/lib/dates'
+import type { Doc, HistoryEntry, Joiner, LeaveRequest, Mark, PayResult, Person, Sale } from '@/types'
 import { say } from '@/ui/kit'
 
 // Both are meant for browsers. What a person may see and change is decided by the row rules in supabase/migrations.
@@ -59,6 +60,7 @@ const monthOf = (s: State) => ({ extras: s.extras, extrasChecked: s.extrasChecke
 
 interface MemberRow { user_id: string; company_id: string; person_id: string | null; role: 'hr' | 'employee'; name: string }
 let company = ''
+const dayInIndia = (at: string) => new Date(Date.parse(at) + 5.5 * 3600e3).toISOString().slice(0, 10)
 
 type Loaded = { stage: Stage; state?: State }
 async function fetchAll(user: User): Promise<Loaded | null> {
@@ -85,7 +87,7 @@ async function fetchAll(user: User): Promise<Loaded | null> {
     return q.range(a, b) as unknown as PromiseLike<{ data: T[] | null; error: unknown }>
   })
   const none = Promise.resolve(null)
-  const [people, marks, requests, balances, slips, secret, month, history, joiners, members] = await Promise.all([
+  const [people, marks, requests, balances, slips, secret, month, history, joiners, members, sales, targets, documents, team] = await Promise.all([
     table<{ id: string; data: Person }>('people', ['id']),
     all<{ person_id: string; day: string; data: Mark }>((a, b) => db.from('attendance').select('person_id, day, data').eq('company_id', company).gte('day', PERIOD.key + '-01').order('person_id').order('day').range(a, b)),
     table<{ id: number; person_id: string; state: LeaveRequest['state']; data: Omit<LeaveRequest, 'id' | 'person' | 'state'> }>('leave_requests', ['id']),
@@ -96,6 +98,10 @@ async function fetchAll(user: User): Promise<Loaded | null> {
     hr ? table<{ id: number; person_id: string; at: string; data: Partial<HistoryEntry> }>('history', ['id']) : [],
     hr ? table<{ user_id: string; data: Joiner; note: string | null }>('joiners', ['sent_at', 'user_id']) : [],
     hr ? table<MemberRow>('members', ['user_id']) : [],
+    all<Omit<Sale, 'person'> & { person_id: string }>((a, b) => db.from('sales').select('id, person_id, day, amount, customer, note').eq('company_id', company).gte('day', shiftMonth(TODAY.slice(0, 7), -5) + '-01').order('id').range(a, b)),
+    table<{ month: string; person_id: string; amount: number }>('sales_targets', ['month', 'person_id']),
+    table<{ id: number; person_id: string | null; title: string; file: string; size: number; path: string; ask: boolean; added_at: string; agreed_at: string | null }>('documents', ['id']),
+    hr ? [] : ok(db.rpc('sales_team')).then((t) => t as Seller[]),
   ])
   const s = blank()
   const by: Record<string, Record<string, PayResult>> = {}
@@ -103,6 +109,8 @@ async function fetchAll(user: User): Promise<Loaded | null> {
   const { [PERIOD.key]: locked, ...past } = by
   const attendance: State['attendance'] = {}
   for (const x of marks) (attendance[x.person_id] ??= {})[x.day] = x.data
+  const goals: State['targets'] = {}
+  for (const x of targets) (goals[x.month] ??= {})[x.person_id] = x.amount
   const nameOf = (id: string) => people.find((p) => p.id === id)?.data.name ?? ''
   const roleOf = (m: MemberRow) => people.find((p) => p.id === m.person_id)?.data.role ?? 'HR manager'
   const { period: _, departments, designations, address, ...rest } = c.settings
@@ -117,7 +125,9 @@ async function fetchAll(user: User): Promise<Loaded | null> {
     balances: Object.fromEntries(balances.map((b) => [b.person_id, b.data])),
     joinCode: secret?.join_code ?? '',
     joiners: joiners.map((j) => ({ ...j.data, id: j.user_id, ...(j.note ? { note: j.note } : {}) })),
-    history: history.map((h) => ({ title: '', remark: '', by: nameOf(h.person_id), when: new Date(Date.parse(h.at) + 5.5 * 3600e3).toISOString().slice(0, 10), ...h.data, id: h.id, person: h.person_id })).reverse(),
+    history: history.map((h) => ({ title: '', remark: '', by: nameOf(h.person_id), when: dayInIndia(h.at), ...h.data, id: h.id, person: h.person_id })).reverse(),
+    team, targets: goals, sales: sales.map(({ person_id, ...x }) => ({ ...x, person: person_id })).reverse(),
+    documents: documents.map(({ id, person_id, title, file, size, path, ask, added_at, agreed_at }): Doc => ({ id, person: person_id ?? '', title, file, size, path, ask, added: dayInIndia(added_at), ...(agreed_at ? { agreed: dayInIndia(agreed_at) } : {}) })).reverse(),
     logins: members.filter((m) => m.person_id).map((m) => ({ user: m.user_id, person: m.person_id!, role: m.role, name: m.name })),
     access: members.filter((m) => m.role === 'hr').sort((a, b) => Number(b.user_id === user.id) - Number(a.user_id === user.id)).map((m) => ({ name: m.name, role: roleOf(m), user: m.user_id })),
   } }
@@ -178,6 +188,16 @@ function hrOps(a: State, b: State, hint?: Hint): Op[] {
   }
   put('leave_requests', [...added(a.requests, b.requests), ...changed(a.requests, b.requests)].map(({ id, person, state, ...data }) => ({ id, person_id: person, state, data })))
   for (const r of added(b.requests, a.requests)) ops.push(() => ok(db.rpc('withdraw_leave', { p_id: r.id })))
+  if (a.targets !== b.targets) for (const month of Object.keys(b.targets)) {
+    const old = a.targets[month] ?? {}, next = b.targets[month]!
+    put('sales_targets', Object.keys(next).filter((id) => old[id] !== next[id]).map((id) => ({ month, person_id: id, amount: next[id] })))
+    const gone = Object.keys(old).filter((id) => !next[id])
+    if (gone.length) ops.push(() => ok(db.from('sales_targets').delete().eq('company_id', company).eq('month', month).in('person_id', gone)))
+  }
+  for (const x of added(b.sales, a.sales)) ops.push(() => ok(db.from('sales').delete().eq('company_id', company).eq('id', x.id)))
+  const files = added(a.documents, b.documents)
+  if (files.length) ops.push(() => ok(db.from('documents').insert(files.map(({ id, person, title, file, size, path, ask }) => row({ id, person_id: person || null, title, file, size, path, ask })))))
+  for (const d of added(b.documents, a.documents)) ops.push(() => ok(db.from('documents').delete().eq('company_id', company).eq('id', d.id)), () => ok(db.storage.from('documents').remove([d.path])))
   const [was, now] = [monthOf(a), monthOf(b)]
   if (a.attendanceLocked !== b.attendanceLocked || (Object.keys(now) as (keyof typeof now)[]).some((k) => was[k] !== now[k]))
     put('months', [{ month: PERIOD.key, attendance_locked: b.attendanceLocked, data: now }])
@@ -195,6 +215,9 @@ function myOps(a: State, b: State): Op[] {
   const ops: Op[] = []
   for (const r of added(a.requests, b.requests)) ops.push(() => ok(db.rpc('ask_leave', { p_type: r.type, p_from: r.from, p_to: r.to, p_half: !!r.half, p_reason: r.reason })))
   for (const r of added(b.requests, a.requests)) ops.push(() => ok(db.rpc('withdraw_leave', { p_id: r.id })))
+  for (const x of added(a.sales, b.sales)) ops.push(() => ok(db.rpc('add_sale', { p_day: x.day, p_amount: x.amount, p_customer: x.customer, p_note: x.note })))
+  for (const x of added(b.sales, a.sales)) ops.push(() => ok(db.rpc('remove_sale', { p_id: x.id })))
+  for (const d of changed(a.documents, b.documents)) ops.push(() => ok(db.rpc('agree_document', { p_id: d.id })))
   const [was, now] = [a, b].map((s) => s.people.find((p) => p.id === s.me))
   if (!was || !now || was === now) return ops
   if (was.details !== now.details) ops.push(() => ok(db.rpc('save_my_details', { p: now.details })))
@@ -224,6 +247,25 @@ function save(ops: Op[], again: boolean) {
 }
 /** Waits until everything so far is saved. */
 export const saved = () => queue
+
+// ---- Files
+
+/** The sample keeps files only while the page is open. */
+const kept = new Map<string, Blob>()
+const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('')
+/** Stores a file. Gives back where it is, or what went wrong. */
+export async function addFile(folder: string, ending: string, file: Blob, type: string): Promise<{ path: string } | { wrong: string }> {
+  const path = `${REAL ? company : 'sample'}/${folder || 'company'}/${newId()}.${ending}`
+  if (!REAL) { kept.set(path, file); return { path } }
+  const wrong = await attempt(() => ok(db.storage.from('documents').upload(path, file, { contentType: type })), 'The file wasn’t added. Try again.')
+  return wrong ? { wrong } : { path }
+}
+export async function readFile(path: string): Promise<Blob | string> {
+  if (!REAL) return kept.get(path) ?? ''
+  let file: Blob | null = null
+  const wrong = await attempt(async () => { file = await ok(db.storage.from('documents').download(path)) }, 'The file couldn’t be opened. Try again.')
+  return file ?? wrong
+}
 
 // ---- Signing in
 

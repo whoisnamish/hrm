@@ -66,6 +66,36 @@ select pg_temp.is('own lists, pay untouched', (select jsonb_array_length(data ->
 select pg_temp.fails('select link_me(''E2'')', 'Only HR');
 select pg_temp.fails('select may_try(''x'', 1)', 'permission denied');
 select pg_temp.fails('select company_by_code(''x'')', 'permission denied');
+-- Sales and documents: E1 sells, E2 doesn't
+reset role; update people set data = data || '{"department":"Sales"}' where id = 'E1'; update people set data = data || '{"department":"Wholesalers"}' where id = 'E2'; set role authenticated;
+select pg_temp.act(:'hr');
+insert into sales_targets values (:'c1', '2026-12', 'E1', 500000), (:'c1', '2026-12', 'E2', 1);
+insert into documents (company_id, id, person_id, title, file, size, path, ask) values
+  (:'c1', 1, 'E1', 'Offer letter', 'a.pdf', 10, :'c1' || '/E1/a.pdf', true), (:'c1', 2, 'E2', 'Offer letter', 'b.pdf', 10, :'c1' || '/E2/b.pdf', true), (:'c1', 3, null, 'Leave rules', 'c.pdf', 10, :'c1' || '/company/c.pdf', false);
+insert into storage.objects (bucket_id, name) values ('documents', :'c1' || '/E1/a.pdf'), ('documents', :'c1' || '/E2/b.pdf'), ('documents', :'c1' || '/company/c.pdf'), ('documents', :'c1' || '/E1/no-row.pdf');
+select pg_temp.fails(format('insert into storage.objects (bucket_id, name) values (''documents'', %L)', :'c2' || '/x.pdf'), 'row-level security');
+select pg_temp.fails(format('insert into documents (company_id, id, title, file, size, path) values (%L, 9, ''x'', ''x'', 1, %L)', :'c1', :'c2' || '/x.pdf'), 'check constraint');
+select pg_temp.act(:'hr2'); select pg_temp.is('other hr sees none of it', (select count(*) from documents) + (select count(*) from storage.objects) + (select count(*) from sales_targets), 0::bigint);
+select pg_temp.act(:'emp');
+select add_sale((now() at time zone 'Asia/Kolkata')::date, 125000, ' Asha Traders ', '') as sale \gset
+select pg_temp.fails('select add_sale((now() + interval ''3 days'')::date, 1, ''x'', '''')', 'Choose a day');
+select pg_temp.fails('select add_sale((now() at time zone ''Asia/Kolkata'')::date, -5, ''x'', '''')', 'check constraint');
+select pg_temp.fails('insert into sales (company_id, id, person_id, day, amount, customer) select company_id, 5, person_id, day, 1, ''x'' from sales', 'permission denied');
+select pg_temp.is('sees targets', (select count(*) from sales_targets), 2::bigint);
+with u as (update sales_targets set amount = 1 returning 1) select pg_temp.is('can’t change a target', (select count(*) from u), 0::bigint);
+select pg_temp.is('team is names only', sales_team(), '[{"id":"E1","name":"Ravi","role":null}]'::jsonb);
+select pg_temp.is('own and company documents', (select string_agg(id::text, ',' order by id) from documents), '1,3');
+select pg_temp.is('and their files', (select count(*) from storage.objects), 2::bigint);
+select pg_temp.fails(format('insert into storage.objects (bucket_id, name) values (''documents'', %L)', :'c1' || '/E1/z.pdf'), 'row-level security');
+with u as (delete from documents returning 1) select pg_temp.is('can’t delete documents', (select count(*) from u), 0::bigint);
+select agree_document(1); select pg_temp.fails('select agree_document(1)', 'waiting'); select pg_temp.fails('select agree_document(2)', 'waiting'); select pg_temp.fails('select agree_document(3)', 'waiting');
+select pg_temp.act(:'emp2');
+select pg_temp.is('outside Sales sees no sales', (select count(*) from sales) + (select count(*) from sales_targets), 0::bigint);
+select pg_temp.is('nor the team', sales_team(), '[]'::jsonb);
+select pg_temp.fails('select add_sale(current_date, 1, ''x'', '''')', 'Only the Sales');
+select pg_temp.fails(format('select remove_sale(%s)', :'sale'), 'only remove your own');
+select pg_temp.act(:'hr'); select pg_temp.is('hr sees the sale', (select customer from sales), 'Asha Traders'); select pg_temp.is('agreed', (select count(*) from documents where agreed_at is not null), 1::bigint);
+select pg_temp.act(:'emp'); select remove_sale(:sale); select pg_temp.is('removed', (select count(*) from sales), 0::bigint);
 -- Someone signed in with no company, guessing codes, and someone not signed in
 select pg_temp.act(:'stranger');
 select pg_temp.is('stranger sees nothing', (select count(*) from people) + (select count(*) from companies) + (select count(*) from payslips), 0::bigint);

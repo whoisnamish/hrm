@@ -10,7 +10,7 @@ import { makePdf, type Page } from './pdf'
 const framed = typeof window !== 'undefined' && window.self !== window.top
 export const savedText = (what: string) => (framed ? `${what} is ready. This preview can’t save files.` : `${what} downloaded`)
 
-export function save(name: string, text: string, type: string) {
+export function save(name: string, text: string | Blob, type: string) {
   if (framed) return
   const url = URL.createObjectURL(new Blob([text], { type }))
   const a = Object.assign(document.createElement('a'), { href: url, download: name })

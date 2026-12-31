@@ -1,6 +1,7 @@
-import { CalendarCheck, IndianRupee, LogIn, Palmtree, RotateCcw, Settings, Smartphone, SquareUser, Users } from 'lucide-react'
+import { CalendarCheck, IndianRupee, LogIn, Palmtree, RotateCcw, Settings, Smartphone, SquareUser, Target, Users } from 'lucide-react'
 import { Tooltip } from 'radix-ui'
 import { openMode, REAL } from '@/clock'
+import { EMPLOYEE_ID } from '@/data/seed'
 import { useCloud } from '@/cloud'
 import { go, MY_PLACES, useRoute } from '@/router'
 import { SignIn } from '@/screens/Account'
@@ -13,8 +14,9 @@ import { Leave } from '@/screens/Leave'
 import { Month, MonthTop } from '@/screens/month/Month'
 import { People, useWide } from '@/screens/People'
 import { Person } from '@/screens/Person'
+import { Sales } from '@/screens/Sales'
 import { Setup } from '@/screens/Setup'
-import { employee, joiner, joinersForHr, reset, update, useStore, waitingForHr } from '@/store'
+import { employee, joiner, joinersForHr, reset, sellers, sells, update, useStore, waitingForHr } from '@/store'
 import { Button, say, Toast } from '@/ui/kit'
 
 export function App() {
@@ -41,15 +43,16 @@ function Office() {
   const list = route.place === 'people' && (!route.part || (wide && !route.extra))
   const leave = useStore((s) => waitingForHr(s).length)
   const joining = useStore((s) => joinersForHr(s).length)
+  const selling = useStore((s) => s.company.departments.some(sells) || s.sales.length > 0)
   return (
     <Frame
       place={route.place} id={route.place === 'people' && !list ? route.part : route.place} name={hr.name} note={hr.id || 'HR manager'} top={route.place === 'month' && <MonthTop />} fill={list || ['attendance', 'leave', 'setup'].includes(route.place)}
       nav={[
         { place: 'month', name: 'This month', icon: IndianRupee }, { place: 'attendance', name: 'Attendance', icon: CalendarCheck }, { place: 'people', name: 'People', icon: Users, badge: joining, badgeText: `${joining} waiting to join` },
-        { place: 'leave', name: 'Leave', icon: Palmtree, badge: leave, badgeText: `${leave} waiting` }, { place: 'setup', name: 'Setup', icon: Settings },
+        { place: 'leave', name: 'Leave', icon: Palmtree, badge: leave, badgeText: `${leave} waiting` }, ...(selling ? [{ place: 'sales' as const, name: 'Sales', icon: Target }] : []), { place: 'setup', name: 'Setup', icon: Settings },
       ]}
     >
-      {route.place === 'month' ? <Month /> : route.place === 'attendance' ? <Attendance /> : route.place === 'people' ? (list ? <People /> : <Person id={route.part} />) : route.place === 'leave' ? <Leave /> : <Setup />}
+      {route.place === 'month' ? <Month /> : route.place === 'attendance' ? <Attendance /> : route.place === 'people' ? (list ? <People /> : <Person id={route.part} />) : route.place === 'leave' ? <Leave /> : route.place === 'sales' ? <Sales /> : <Setup />}
     </Frame>
   )
 }
@@ -59,11 +62,14 @@ function SampleSwitch() {
   const viewer = useStore((s) => s.viewer)
   const sample = useStore((s) => s.sample)
   const someone = useStore((s) => !!(joiner(s) ?? employee(s)))
+  const seller = useStore((s) => (s.sample ? sellers(s)[1]?.id : undefined))
+  const inSales = useStore((s) => s.me === seller)
   const other = viewer === 'hr' ? 'employee' : 'hr'
   return (
     <div className="sample">
       <span className="soft">{sample ? 'Made-up data' : 'Test company'}</span>
       <Button icon={other === 'hr' ? SquareUser : Smartphone} onClick={() => { if (other === 'employee' && !someone) return say('Add a person first'); update((s) => { s.viewer = other; s.signedIn = true }); go(other === 'hr' ? 'month' : 'my-home', '', '', 1) }}>{other === 'hr' ? 'See as HR' : 'See as employee'}</Button>
+      {viewer === 'employee' && seller && <Button icon={Target} onClick={() => { update((s) => { s.me = inSales ? EMPLOYEE_ID : seller }); go(inSales ? 'my-home' : 'my-sales', '', '', 1) }}>{inSales ? 'Not in Sales' : 'In Sales'}</Button>}
       {!import.meta.env.VITE_SAMPLE && <Button icon={LogIn} onClick={() => openMode('real')}>Sign in</Button>}
       <Button icon={RotateCcw} aria-label="Start the sample again" onClick={() => { reset(); go(viewer === 'hr' ? 'month' : 'my-home', '', '', -1); say('Sample started again') }} style={{ width: 40, padding: 0 }} />
     </div>

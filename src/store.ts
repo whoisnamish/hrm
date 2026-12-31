@@ -4,13 +4,13 @@ import { persist } from 'zustand/middleware'
 import { REAL } from '@/clock'
 import {
   DEFAULT_RULES, DEFAULT_STRUCTURE, DEPARTMENTS, DESIGNATIONS, EMPLOYEE_ID, HR_ID, HR_NAME, EARLIER_MONTHS, JOIN_CODE, OWNER_NAME, PERIOD, TODAY,
-  seedAttendance, seedBalances, seedBranches, seedExtras, seedHistory, seedJoiners, seedLeaveTypes, seedPeople, seedRequests,
+  seedAttendance, seedBalances, seedBranches, seedExtras, seedHistory, seedJoiners, seedDocuments, seedLeaveTypes, seedPeople, seedRequests, seedSales, seedTargets,
 } from '@/data/seed'
 import { dayMonth, dayOf, isOff, leaveSize, monthDays, shiftMonth, spanText, workingDays } from '@/lib/dates'
 import { checkDetails, NO_UAN } from '@/lib/checks'
 import { count, normalise, rupees } from '@/lib/format'
 import { calculatePay } from '@/payroll/engine'
-import type { Branch, DayStatus, Details, Education, Extra, Joiner, LeaveRequest, Mark, PayResult, PayRules, Person, SalaryStructure, Work } from '@/types'
+import type { Branch, DayStatus, Details, Doc, Education, Extra, Joiner, LeaveRequest, Mark, PayResult, PayRules, Person, Sale, SalaryStructure, Work } from '@/types'
 
 export type FileKind = 'bank' | 'slips' | 'pf'
 export type RuleKind = 'pf' | 'esi' | 'pt'
@@ -20,6 +20,8 @@ interface PlannedRule { rate: number; limit: number; from: string }
 
 /** The company's own numbers. They can wait, so a new company starts without them. */
 const NO_DETAILS = { address: '', pan: '', tan: '', pfCode: '', esiCode: '' }
+
+export interface Seller { id: string; name: string; role: string }
 
 export const seed = () => ({
   signedIn: true,
@@ -67,16 +69,24 @@ export const seed = () => ({
   past: {} as Record<string, Record<string, PayResult>>,
   /** Who can sign in. */
   logins: [] as { user: string; person: string; role: string; name: string }[],
+  /** The team as an employee in Sales sees it: names only. HR sees the people themselves. */
+  team: [] as Seller[],
+  // Sales and documents
+  /** Sales targets, by month and employee ID. */
+  targets: seedTargets(),
+  sales: seedSales(),
+  documents: seedDocuments(),
   nextId: 100,
 })
 export type State = ReturnType<typeof seed>
 
 /** Versions 3 and 4 only added to the one before, so what people tried out stays. */
+const NONE_YET = { targets: {}, sales: [], documents: [] }
 export const migrate = (old: unknown, version: number): State => {
   const was = old as State
   if (version < 2) return seed()
   const company = { ...NO_DETAILS, ...was.company }
-  if (version === 3) return { ...seed(), ...was, company }
+  if (version >= 3) return { ...seed(), ...(was.sample ? {} : NONE_YET), ...was, company }
   return was.sample ? { ...seed(), ...was, company } : { ...seed(), ...was, company, me: '', joiners: [], joinCode: makeCode(was.company.name) }
 }
 /** The company's initials and four random digits, such as KW3321. */
@@ -90,11 +100,11 @@ export function makeCode(company: string, old = ''): string {
 /** A real company before its data arrives. */
 export const blank = (): State => ({
   ...seed(), signedIn: false, sample: false, me: '', hr: { id: '', name: '', mobile: '' }, attendance: {}, extras: [], people: [], joinCode: '', joiners: [],
-  history: [], requests: [], balances: {}, access: [], company: { ...NO_DETAILS, name: '', departments: [], designations: [] },
+  history: [], requests: [], balances: {}, access: [], ...NONE_YET, company: { ...NO_DETAILS, name: '', departments: [], designations: [] },
 })
 // Real people's details stay out of the browser's storage. They come from the database each time.
 const nowhere = { storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } }
-export const useStore = create<State>()(persist(() => (REAL ? blank() : seed()), { name: 'hrm-sample', version: 4, migrate, ...(REAL ? nowhere : {}) }))
+export const useStore = create<State>()(persist(() => (REAL ? blank() : seed()), { name: 'hrm-sample', version: 5, migrate, ...(REAL ? nowhere : {}) }))
 
 /** What a change was, when the difference alone doesn't say it. */
 export type Hint = { joined: string; as: string }
@@ -551,7 +561,7 @@ export interface NewCompany { name: string; hr: string; mobile: string; city: st
 /** An empty company. In the sample it takes the sample's place. */
 export const newCompany = (c: NewCompany): State => ({
     ...seed(), sample: false, viewer: 'hr', me: '', joiners: [], joinCode: makeCode(c.name), hr: { id: '', name: c.hr, mobile: c.mobile },
-    attendance: {}, extras: [], people: [], history: [], requests: [], balances: {},
+    attendance: {}, extras: [], people: [], history: [], requests: [], balances: {}, ...NONE_YET,
     company: { ...NO_DETAILS, name: c.name, departments: c.departments, designations: c.designations },
     branches: [{ name: 'Main office', city: c.city, state: c.state, weeklyOff: c.weeklyOff, holidays: [
       ...[0, 1].flatMap((n) => { const y = Number(TODAY.slice(0, 4)) + n; return [{ date: `${y}-01-26`, name: 'Republic Day' }, { date: `${y}-08-15`, name: 'Independence Day' }, { date: `${y}-10-02`, name: 'Gandhi Jayanti' }] }).filter((h) => h.date >= TODAY).slice(0, 3),
@@ -579,6 +589,40 @@ function applyRule(rules: PayRules, k: RuleKind, rate: number, limit: number) {
 export const reset = () => useStore.setState((s) => ({ ...seed(), viewer: s.viewer }))
 
 export const requestLine = (s: State, r: LeaveRequest) => `${leaveName(s, r.type)}, ${spanText(r.from, r.to)}`
+
+// ---- Sales
+
+/** Anyone whose department has Sales in its name, such as Sales or Sales and Marketing. The database uses the same rule. */
+export const sells = (department: string) => /\bsales\b/i.test(department)
+export const sellers = (s: State): Seller[] => (s.team.length ? s.team : s.people.filter((p) => sells(p.department) && !hasLeft(p)))
+export const soldBy = (s: State, month: string, id?: string) => s.sales.reduce((n, x) => n + (x.day.startsWith(month) && (!id || x.person === id) ? x.amount : 0), 0)
+/** Zero takes a target away. */
+export const setTargets = (month: string, each: Record<string, number>) =>
+  change((s) => {
+    const now = (s.targets[month] ??= {})
+    for (const [id, amount] of Object.entries(each)) if (!amount) delete now[id]; else if (now[id] !== amount) now[id] = amount
+  })
+/** The first day a sale can still be added for. */
+export const SALES_FROM = shiftMonth(TODAY.slice(0, 7), -1) + '-01'
+export const addSale = (x: Omit<Sale, 'id'>) => change((s) => void s.sales.unshift({ ...x, id: s.nextId++ }))
+export const removeSale = (id: number) => change((s) => void (s.sales = s.sales.filter((x) => x.id !== id)))
+
+// ---- Documents
+
+export const addDocument = (d: Omit<Doc, 'id' | 'added'>) =>
+  change((s) => {
+    s.documents.unshift({ ...d, id: s.nextId++, added: TODAY })
+    if (d.person) log(s, d.person, 'Document added', d.title)
+  })
+export const removeDocument = (id: number) =>
+  change((s) => {
+    const d = s.documents.find((x) => x.id === id)
+    if (d?.person) log(s, d.person, 'Document removed', d.title)
+    s.documents = s.documents.filter((x) => x.id !== id)
+  })
+export const agreeTo = (id: number) => change((s) => { const d = s.documents.find((x) => x.id === id); if (d) d.agreed = TODAY })
+/** Documents someone still has to agree to. */
+export const toAgree = (s: State, id: string) => s.documents.filter((d) => d.person === id && d.ask && !d.agreed)
 
 // ---- The next month
 
