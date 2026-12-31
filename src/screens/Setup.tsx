@@ -1,8 +1,8 @@
-import { ArrowLeft, Briefcase, Building2, CalendarHeart, ChevronRight, Clock3, IndianRupee, Landmark, MapPin, Minus, Network, Palmtree, PieChart, Plus, ShieldCheck, Stethoscope, Trash2, Umbrella, X, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Briefcase, Building2, CalendarCheck, CalendarHeart, Check, ChevronRight, Clock3, IndianRupee, Landmark, MapPin, Minus, Network, Palmtree, PieChart, Plus, ShieldCheck, Stethoscope, Trash2, Umbrella, X, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { PERIOD, STATES, TODAY } from '@/data/seed'
 import { dayMonth, WEEKDAYS } from '@/lib/dates'
-import { count, days, parseMoney, rupees } from '@/lib/format'
+import { count, days, normalise, parseMoney, rupees } from '@/lib/format'
 import { go, swap, useRoute } from '@/router'
 import { inUse, onPayroll, saveRule, update, useStore, type RuleKind, type State } from '@/store'
 import type { Branch, LeaveType } from '@/types'
@@ -10,11 +10,15 @@ import { DateField } from '@/ui/calendar'
 import { Avatar, Button, Card, CardHead, Chip, Drawer, Field, Form, Icon, PageHead, Pair, Pop, Reveal, say, Select, Tag, useMistake } from '@/ui/kit'
 import { useWide } from './People'
 
+const nth = (n: number) => n + ([11, 12, 13].includes(n) ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'))
+
+const missing = ({ company: c }: State) => [c.address, c.pan, c.tan, c.pfCode, c.esiCode].filter((v) => !v).length
 /** Each setting says what it is set to now, so the list alone answers most questions. */
 const PARTS: { key: string; name: string; icon: LucideIcon; now: (s: State) => string; view: () => React.ReactNode }[] = [
-  { key: 'company', name: 'Company', icon: Building2, now: (s) => s.company.name, view: Company },
+  { key: 'company', name: 'Company', icon: Building2, now: (s) => missing(s) ? `${s.company.name}, ${count(missing(s), 'detail')} to add` : s.company.name, view: Company },
   { key: 'departments', name: 'Departments', icon: Network, now: (s) => `${count(s.company.departments.length, 'department')}, ${count(s.company.designations.length, 'designation')}`, view: Departments },
   { key: 'branches', name: 'Branches', icon: MapPin, now: (s) => s.branches.length > 1 ? s.branches.map((b) => b.name).join(', ') : `${s.branches[0]!.name}, ${s.branches[0]!.city}`, view: Branches },
+  { key: 'hours', name: 'Hours and pay day', icon: Clock3, now: (s) => `${s.hours.start} to ${s.hours.end}, paid by the ${nth(s.payDay)}`, view: Hours },
   { key: 'pay-rules', name: 'Pay rules', icon: IndianRupee, now: ({ rules: r }) => `PF ${r.pfRate ? r.pfRate + '%' : 'off'}, ESI ${r.esiRate ? r.esiRate + '%' : 'off'}, tax ${r.professionalTax ? rupees(r.professionalTax) : 'off'}`, view: PayRules },
   { key: 'leave-types', name: 'Leave types', icon: Palmtree, now: (s) => s.leaveTypes.map((t) => `${t.name.replace(/ leave$/i, '')} ${t.days}`).join(', '), view: LeaveTypes },
   { key: 'access', name: 'Access', icon: ShieldCheck, now: (s) => count(s.access.length, 'person', 'people'), view: Access },
@@ -37,7 +41,7 @@ export function Setup() {
   )
   return (
     <div className="stack">
-      <PageHead title="Setup" text={noTax ? 'Check Pay rules before the first payroll. Professional tax is off until you set it for your state.' : 'Everything is filled in. Change it only when a rule changes.'} />
+      <PageHead title="Setup" text={noTax ? 'Check Pay rules before the first payroll. Professional tax is off until you set it for your state.' : missing(s) ? 'The pay and leave rules are ready. Add the company details your accountant needs.' : 'Everything is filled in. Change it only when a rule changes.'} />
       <div className="duo">
         <Card className="setlist" aria-label="Settings">
           {PARTS.map((p) => (
@@ -52,25 +56,74 @@ export function Setup() {
   )
 }
 
+/** The numbers a company gets when it registers. Each is checked for its shape only. */
+const NUMBERS = [
+  { key: 'pan', name: 'Company PAN', hint: 'AAACK1234F', bad: 'A PAN is 5 letters, 4 digits and a letter.', test: /^[A-Z]{5}\d{4}[A-Z]$/ },
+  { key: 'tan', name: 'TAN, for income tax', hint: 'PNEK12345F', bad: 'A TAN is 4 letters, 5 digits and a letter.', test: /^[A-Z]{4}\d{5}[A-Z]$/ },
+  { key: 'pfCode', name: 'PF code', hint: 'PUPUN1234567000', bad: 'A PF code is 5 letters and 10 digits.', test: /^[A-Z]{5}\d{10}$/ },
+  { key: 'esiCode', name: 'ESI code', hint: '17 digits', bad: 'An ESI code has 17 digits.', test: /^\d{17}$/ },
+] as const
+
 function Company() {
   const { company, branches } = useStore()
-  const [name, setName] = useState(company.name)
+  const { name, address, pan, tan, pfCode, esiCode } = company
+  const saved = { name, address, pan, tan, pfCode, esiCode }
+  const [f, set] = useState(saved)
   const m = useMistake()
+  const put = (k: keyof typeof f) => (v: string) => set({ ...f, [k]: v })
+  const send = () => {
+    if (!f.name.trim()) return m.fail('name', 'Enter the company name.')
+    const next = { ...f, name: f.name.trim(), address: f.address.trim(), pan: normalise(f.pan), tan: normalise(f.tan), pfCode: normalise(f.pfCode), esiCode: normalise(f.esiCode) }
+    const bad = NUMBERS.find((n) => next[n.key] && !n.test.test(next[n.key]))
+    if (bad) return m.fail(bad.key, bad.bad)
+    m.clear(); update((s) => void Object.assign(s.company, next)); set(next); say('Saved')
+  }
   return (
     <div className="setpair">
       <Card className="pad">
         <CardHead icon={Building2} title="Company" />
-        <Form onSend={() => { if (!name.trim()) return m.fail('name', 'Enter the company name.'); update((s) => void (s.company.name = name.trim())); say('Saved') }}>
-          <div style={{ marginTop: -16 }}><Field label="Name" name="name" value={name} onChange={setName} mistake={m.mistake} /></div>
-          <div className="formend"><Button kind="dark" type="submit" disabled={name.trim() === company.name}>Save</Button></div>
+        <Form onSend={send}>
+          <div style={{ marginTop: -16 }}><Field label="Name" name="name" value={f.name} onChange={put('name')} mistake={m.mistake} /></div>
+          <Field label="Address" name="address" value={f.address} onChange={put('address')} placeholder="Street, city and PIN code" mistake={m.mistake} />
+          {NUMBERS.map((n) => <Field key={n.key} label={n.name} name={n.key} value={f[n.key]} onChange={put(n.key)} placeholder={n.hint} mistake={m.mistake} />)}
+          <div className="formend"><Button kind="dark" type="submit" disabled={Object.entries(saved).every(([k, v]) => f[k as keyof typeof f].trim() === v)}>Save</Button></div>
         </Form>
       </Card>
       <Card className="iris pad" aria-label="How a payslip looks">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><span className="mark">{(name.trim() || 'K')[0]}</span><div><b>{name || 'Company name'}</b><p className="soft small">{branches[0]!.city}, {branches[0]!.state}</p></div></div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><span className="mark">{(f.name.trim() || 'K')[0]}</span><div className="grow"><b>{f.name || 'Company name'}</b><p className="soft small">{f.address.trim() || `${branches[0]!.city}, ${branches[0]!.state}`}</p></div></div>
         <div style={{ background: '#ffffffb3', borderRadius: 18, padding: '8px 16px', marginTop: 20 }}>
           <div className="kv"><span>Payslip</span><span>{PERIOD.label}</span></div><div className="kv"><span>Name</span><span>Ravi Kumar</span></div><div className="kv total"><span>Net pay</span><span>₹27,090</span></div>
         </div>
-        <p className="small soft" style={{ marginTop: 16 }}>This is how it looks on every payslip.</p>
+        <p className="small soft" style={{ marginTop: 16 }}>The name and address go on every payslip. Your accountant needs the numbers for tax, PF and ESI returns.</p>
+      </Card>
+    </div>
+  )
+}
+
+function Hours() {
+  const { hours: h, payDay } = useStore()
+  const put = (c: Partial<typeof h>) => update((s) => void Object.assign(s.hours, c))
+  const [start, end] = [h.start, h.end].map((t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)))
+  const time = (n: number) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`
+  const times = (from: number, to: number) => Array.from({ length: (to - from) / 30 + 1 }, (_, i) => time(from + i * 30)).map((v) => ({ value: v, name: v }))
+  const long = (end! - start!) / 60
+  return (
+    <div className="setpair">
+      <Card className="pad">
+        <CardHead icon={Clock3} title="Working hours" />
+        <div className="two" style={{ marginTop: -16 }}>
+          <Select label="Start" name="start" value={h.start} onChange={(v) => put({ start: v })} options={times(360, 720)} />
+          <Select label="End" name="end" value={h.end} onChange={(v) => put({ end: v })} options={times(840, 1320)} />
+        </div>
+        <Select label="Late after" name="grace" value={String(h.grace)} onChange={(v) => put({ grace: Number(v) })} options={[0, 5, 10, 15, 30].map((n) => ({ value: String(n), name: n ? `${n} minutes` : 'Straight away' }))} />
+        <div className="settile" style={{ marginTop: 24 }}><span className="soft">A day at work</span><span className="key">{long} hours</span><span className="soft small">Anyone who arrives after {time(start! + h.grace)} shows as late under Check-in today. Being late doesn’t change pay.</span></div>
+      </Card>
+      <Card className="pad">
+        <CardHead icon={CalendarCheck} title="Pay day" />
+        <div style={{ marginTop: -16 }}><Select label="Salaries are paid by" name="payDay" value={String(payDay)} onChange={(v) => update((s) => void (s.payDay = Number(v)))} options={[4, 5, 6, 7, 8, 9, 10].map((n) => ({ value: String(n), name: `${nth(n)} of the next month` }))} /></div>
+        <div style={{ marginTop: 16 }}>
+          <Pair name="Add extras by">{payDay - 3} {PERIOD.next}</Pair><Pair name="Check salaries by">{payDay - 2} {PERIOD.next}</Pair><Pair name={`Pay ${PERIOD.name} by`}>{payDay} {PERIOD.next}</Pair><Pair name="PF and ESI, by law">15 {PERIOD.next}</Pair>
+        </div>
       </Card>
     </div>
   )
@@ -365,6 +418,7 @@ function Access() {
   const m = useMistake()
   const others = onPayroll(s).filter((p) => !s.access.some((a) => a.name === p.name))
   return (
+    <>
     <Card>
       <CardHead icon={ShieldCheck} title="Full HR access">
         <span className="right">
@@ -388,5 +442,14 @@ function Access() {
       </div>
       <p className="small soft" style={{ padding: '4px 24px 20px' }}>Two people need full access, because nobody can approve their own leave.</p>
     </Card>
+    <div className="setpair">
+      <Can title="Full HR access can" list={['See everyone’s pay and personal details', 'Mark attendance and answer leave', 'Lock attendance and payroll', 'Change everything in Setup']} />
+      <Can title="Everyone else can" list={['See only their own attendance and payslips', 'Ask for leave and see their balance', 'Change their own mobile and email', 'Take back a resignation before their last day']} />
+    </div>
+    </>
   )
 }
+
+const Can = ({ title, list }: { title: string; list: string[] }) => (
+  <Card className="pad"><h3>{title}</h3><ul className="can">{list.map((x) => <li key={x}><Icon of={Check} />{x}</li>)}</ul></Card>
+)

@@ -222,3 +222,16 @@ it('writes a login reset into the history', () => {
   store.resetLogin('EMP001')
   expect(now().history.some((h) => h.person === 'EMP001' && h.title === 'Login reset')).toBe(true)
 })
+
+it('keeps saved work from the version before working hours and pay day', () => {
+  const { hours: _h, payDay: _p, ...old } = now()
+  const { address: _a, pan: _n, tan: _t, pfCode: _f, esiCode: _e, ...company } = old.company
+  expect(store.migrate({ ...old, me: 'EMP002', company: { ...company, name: 'Mine' } }, 3)).toMatchObject({ me: 'EMP002', company: { name: 'Mine', pan: '' }, hours: { start: '09:30' }, payDay: 7 })
+})
+
+it('calls someone late only after the minutes allowed', () => {
+  expect(store.isLate(now(), 'P', '09:40')).toBe(false)
+  expect(store.isLate(now(), 'P', '09:41')).toBe(true)
+  expect(store.isLate(now(), 'WH', '11:00')).toBe(false)
+  expect(store.isLate(now(), 'P')).toBe(false)
+})

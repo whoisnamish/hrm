@@ -17,10 +17,12 @@ Then open the address it prints. "See as employee" at the bottom right shows the
 
 ## What it does
 
-- **Attendance:** a register filled in by hand, one square for each person and day. Correcting an older day needs a reason. Payroll can be looked at any time, and locked once the month's attendance is locked.
+- **This month:** what needs doing, what is coming up and what pay costs, then the steps of payroll.
+- **Attendance:** a register filled in by hand, half a month at a time, one square for each person and day. Arriving after the working hours start shows as late. Correcting an older day needs a reason. Payroll can be looked at any time, and locked once the month's attendance is locked.
 - **Payroll:** each salary split into basic, HRA and special allowance, with deductions. Payslips, a bank file and a PF and ESI file.
 - **People:** a list with each person's full record beside it, and checks for wrong or repeated mobile, PAN, Aadhaar and UAN numbers. Education, previous work, joining and leaving.
 - **Leave:** requests, balances and a report.
+- **Setup:** company details for payslips and returns, departments, branches, working hours, pay day, pay rules, leave types and who has HR access.
 - **Joining:** a new person signs out, chooses "Join your company", enters the company code and fills in their own details. HR reviews them under People, sets the pay and approves, or sends them back with a message.
 - **Employee's side:** leave, attendance, payslips with how each was worked out, and their own details. They can change their contact details and fill in what is missing. HR changes the rest.
 - **Export:** people, attendance and salaries as CSV files.

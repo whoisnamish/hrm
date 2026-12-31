@@ -17,6 +17,9 @@ export type RuleKind = 'pf' | 'esi' | 'pt'
 interface OtherPayment { id: number; person: string; amount: number; why: string; final?: boolean }
 interface PlannedRule { rate: number; limit: number; from: string }
 
+/** The company's own numbers. They can wait, so a new company starts without them. */
+const NO_DETAILS = { address: '', pan: '', tan: '', pfCode: '', esiCode: '' }
+
 const seed = () => ({
   signedIn: true,
   viewer: 'hr' as 'hr' | 'employee',
@@ -48,22 +51,27 @@ const seed = () => ({
   requests: seedRequests(),
   balances: seedBalances(),
   // Setup
-  company: { name: 'Kaveri Works', departments: [...DEPARTMENTS], designations: [...DESIGNATIONS] },
+  company: { ...NO_DETAILS, name: 'Kaveri Works', address: '4 Sample Street, Pune 411001', departments: [...DEPARTMENTS], designations: [...DESIGNATIONS] },
   branches: seedBranches(),
   structure: { ...DEFAULT_STRUCTURE } as SalaryStructure,
   rules: { ...DEFAULT_RULES } as PayRules,
   plannedRules: {} as Partial<Record<RuleKind, PlannedRule>>,
   leaveTypes: seedLeaveTypes(),
+  hours: { start: '09:30', end: '18:30', grace: 10 },
+  /** Day of the next month by which salaries are paid. */
+  payDay: 7,
   access: [{ name: HR_NAME, role: 'HR manager' }, { name: OWNER_NAME, role: 'Owner' }],
   nextId: 100,
 })
 export type State = ReturnType<typeof seed>
 
-/** Version 3 only added to version 2, so what people tried out stays. */
+/** Versions 3 and 4 only added to the one before, so what people tried out stays. */
 export const migrate = (old: unknown, version: number): State => {
   const was = old as State
-  if (version !== 2) return seed()
-  return was.sample ? { ...seed(), ...was } : { ...seed(), ...was, me: '', joiners: [], joinCode: makeCode(was.company.name) }
+  if (version < 2) return seed()
+  const company = { ...NO_DETAILS, ...was.company }
+  if (version === 3) return { ...seed(), ...was, company }
+  return was.sample ? { ...seed(), ...was, company } : { ...seed(), ...was, company, me: '', joiners: [], joinCode: makeCode(was.company.name) }
 }
 /** The company's initials and four random digits, such as KW3321. */
 export function makeCode(company: string, old = ''): string {
@@ -73,7 +81,7 @@ export function makeCode(company: string, old = ''): string {
   return code === old ? makeCode(company, old) : code
 }
 
-export const useStore = create<State>()(persist(() => seed(), { name: 'hrm-sample', version: 3, migrate }))
+export const useStore = create<State>()(persist(() => seed(), { name: 'hrm-sample', version: 4, migrate }))
 
 const change = (fn: (s: State) => void) => useStore.setState((s) => produce(s, (d) => { fn(d) }))
 const person = (s: State, id: string) => s.people.find((p) => p.id === id)!
@@ -151,6 +159,22 @@ export const missingBank = (p: Person) => !p.details.account
 export const isHeld = (s: State, p: Person) => s.held.includes(p.id) || missingBank(p)
 export const total = (s: State, people = onPayroll(s)) => people.reduce((sum, p) => sum + salary(s, p).net, 0)
 export const lastTotal = (s: State) => onPayroll(s).reduce((sum, p) => sum + (lastSalary(p)?.net ?? 0), 0)
+
+/** Everyone due at work today, by what is written for them. */
+export function today(s: State) {
+  const working = peopleIn(s, [TODAY]).map((p) => ({ p, status: row(s, p, [TODAY])[0]!, mark: markOf(s, p.id, TODAY) })).filter((x) => x.status !== 'WO' && x.status !== 'H')
+  const of = (...l: DayStatus[]) => working.filter((x) => l.includes(x.status))
+  return { working, here: of('P', 'HD', 'WH', 'OD').sort((a, b) => (b.mark?.time ?? '').localeCompare(a.mark?.time ?? '')), waiting: of('Q'), away: of('L', 'UL', 'UH', 'A') }
+}
+const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+/** Came to the office after the start time and the extra minutes. Half-days and work elsewhere don't count. */
+export const isLate = (s: State, status: DayStatus, time?: string) => status === 'P' && !!time && minutes(time) > minutes(s.hours.start) + s.hours.grace
+/** The part of the marked working days that people worked. */
+export const attendanceRate = (s: State) => {
+  const all = onPayroll(s).flatMap((p) => monthRow(s, p)).filter((d) => !['WO', 'H', 'X', 'Q'].includes(d))
+  const worked = all.reduce((n, d) => n + (d === 'HD' ? 0.5 : ['P', 'WH', 'OD'].includes(d) ? 1 : 0), 0)
+  return { all, rate: ((worked / (all.length || 1)) * 100).toFixed(1) }
+}
 
 /** What still stops the month from being locked: boxes nobody marked, and leave nobody answered. */
 export const blanks = (s: State) => onPayroll(s).reduce((n, p) => n + monthRow(s, p).filter((d) => d === 'Q').length, 0)
@@ -492,7 +516,7 @@ export const createCompany = (c: NewCompany) =>
   useStore.setState({
     ...seed(), sample: false, viewer: 'hr', me: '', joiners: [], joinCode: makeCode(c.name), hr: { id: '', name: c.hr, mobile: c.mobile },
     attendance: {}, extras: [], people: [], history: [], requests: [], balances: {},
-    company: { name: c.name, departments: c.departments, designations: c.designations },
+    company: { ...NO_DETAILS, name: c.name, departments: c.departments, designations: c.designations },
     branches: [{ name: 'Main office', city: c.city, state: c.state, weeklyOff: c.weeklyOff, holidays: [
       { date: '2027-01-26', name: 'Republic Day' }, { date: '2027-08-15', name: 'Independence Day' }, { date: '2027-10-02', name: 'Gandhi Jayanti' },
     ] }],

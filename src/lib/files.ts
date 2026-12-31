@@ -87,9 +87,10 @@ export const payLines = (m: PayResult) => ({
   deductions: ([['PF', m.pf], ['ESI', m.esi], ['Professional tax', m.professionalTax], ['TDS', m.tds], ['Advance recovery', m.recovery]] as [string, number][]).filter((l) => l[1]),
 })
 
-function slipPage(company: string, month: string, p: Person, m: PayResult): Page {
+type Firm = { name: string; address: string }
+function slipPage(company: Firm, month: string, p: Person, m: PayResult): Page {
   const out: Page = [
-    { text: company, x: 56, y: 770, size: 18, bold: true }, { text: `Payslip, ${month}`, x: 56, y: 748, size: 12 }, { rule: 728 },
+    { text: company.name, x: 56, y: 770, size: 18, bold: true }, { text: company.address, x: 56, y: 748 }, { text: `Payslip, ${month}`, x: 539, y: 770, size: 12, right: true }, { rule: 728 },
     { text: p.name, x: 56, y: 700, size: 14, bold: true }, { text: `${p.id}, ${p.role}, ${p.department}`, x: 56, y: 682 },
     { text: `${m.paidDays} of ${m.daysInMonth} days paid${uanText(p) ? `. UAN ${uanText(p)}` : ''}`, x: 56, y: 664 }, { rule: 644 },
   ]
@@ -106,6 +107,6 @@ function slipPage(company: string, month: string, p: Person, m: PayResult): Page
   out.push({ rule: y + 8 }, { text: 'Net pay', x: 56, y: y - 16, size: 14, bold: true }, { text: rupees(m.net), x: 539, y: y - 16, size: 14, bold: true, right: true })
   return out
 }
-export const payslips = (company: string, month: string, list: [Person, PayResult][]) => makePdf(list.map(([p, m]) => slipPage(company, month, p, m)))
+export const payslips = (company: Firm, month: string, list: [Person, PayResult][]) => makePdf(list.map(([p, m]) => slipPage(company, month, p, m)))
 
 export const fileName = (...parts: string[]) => parts.join(' ').toLowerCase().replace(/[^a-z0-9]+/g, '-')

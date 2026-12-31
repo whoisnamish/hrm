@@ -33,6 +33,9 @@ export const tenure = (p: TPerson) => lengthText(monthsBetween(p.since, p.lastDa
 /** What the list shows, kept while you are elsewhere so you come back to the same place. */
 const useList = create<{ find: string; filter: string; dept: string; picked: string }>()(() => ({ find: '', filter: '', dept: '', picked: '' }))
 
+/** Opens the list with one of its filters on. */
+export const showPeople = (filter: 'Missing details' | 'Appraisal due') => { useList.setState({ find: '', dept: '', picked: '', filter }); go('people') }
+
 /** Below this there is no room for two columns, so a name opens the person's page straight away. */
 const WIDE = '(min-width: 960px)'
 export const useWide = () => useSyncExternalStore((tell) => { const m = matchMedia(WIDE); m.addEventListener('change', tell); return () => m.removeEventListener('change', tell) }, () => matchMedia(WIDE).matches)

@@ -184,7 +184,7 @@ function MyPay() {
   const last = lastSalary(p)
   const months: { name: string; pay: PayResult }[] = [...(s.locked && onPayroll(s).includes(p) ? [{ name: PERIOD.label, pay: salary(s, p) }] : []), ...(last ? [{ name: 'November 2026', pay: last }, { name: 'October 2026', pay: last }] : [])]
   const top = months[0]
-  const slip = (m: (typeof months)[number]) => { save(fileName('payslip', p.name, m.name) + '.pdf', payslips(s.company.name, m.name, [[p, m.pay]]), 'application/pdf'); setGot([...got, m.name]); say(savedText('Payslip')) }
+  const slip = (m: (typeof months)[number]) => { save(fileName('payslip', p.name, m.name) + '.pdf', payslips(s.company, m.name, [[p, m.pay]]), 'application/pdf'); setGot([...got, m.name]); say(savedText('Payslip')) }
   const soon = onPayroll(s).includes(p) && !s.locked ? `${PERIOD.name} appears once HR locks payroll.` : ''
   return (
     <div className="stack">
