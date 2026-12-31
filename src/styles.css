@@ -487,6 +487,15 @@ body:has(.paper-sheet) .sample { display: none; }
 .when { display: grid; justify-items: center; width: 44px; flex: none; line-height: 18px; font-size: 13px; color: var(--soft); }
 .when b { font-size: 20px; line-height: 24px; color: var(--ink); }
 
+/* ---------- Insights ---------- */
+.insights { columns: 2; column-gap: 16px; }
+.insights > .card { break-inside: avoid; margin-bottom: 16px; }
+.insight { flex-wrap: nowrap; align-items: center; padding-top: 16px; padding-bottom: 16px; }
+.insight .try { display: flex; gap: 8px; margin-top: 8px; color: var(--ink); }
+.insight .try .icon { flex: none; width: 18px; height: 18px; color: var(--amber); }
+.insightcard .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 32px; padding: 4px 24px 24px; }
+@media (max-width: 960px) { .insights { columns: 1; } .insightcard .three { grid-template-columns: minmax(0, 1fr); } }
+
 /* ---------- Setup ---------- */
 .setlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 12px 8px; }
 .setlist .prow { min-height: 68px; }

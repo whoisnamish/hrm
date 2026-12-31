@@ -5,6 +5,7 @@ import { attendanceTodo, stepsDone, useStore } from '@/store'
 import { Button, Card, Icon, Knob, Menu, MenuItem, Pan } from '@/ui/kit'
 import { Check } from './Check'
 import { Extras } from './Extras'
+import { Insights } from './Insights'
 import { Overview } from './Overview'
 import { PastMonth, Pay } from './Pay'
 
@@ -37,6 +38,7 @@ export function Month() {
   const step = STEPS.find((k) => k === route.part)
   const past = s.sample ? PAST[route.part] : undefined
   if (past) return <Pan id={past.name} direction={direction}><PastMonth {...past} /></Pan>
+  if (route.part === 'insights') return <Pan id="insights" direction={direction}><Insights /></Pan>
   const done = stepsDone(s)
   const View = step ? LOOK[step].view : Overview
   const todo = attendanceTodo(s)

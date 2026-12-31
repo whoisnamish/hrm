@@ -9,6 +9,7 @@ import {
 } from '@/store'
 import { Button, Card, CardHead, Chip, Icon, PageHead, Tag } from '@/ui/kit'
 import { showPeople } from '../People'
+import { InsightsCard } from './Insights'
 
 const SOON = 45
 
@@ -80,6 +81,7 @@ export function Overview() {
         <Stat icon={CalendarDays} title="Attendance" big={`${attendanceRate(s).rate}%`} note={`of marked days in ${PERIOD.name}`} onClick={() => go('attendance', 'summary')} />
         <Stat icon={Users} title="People" big={String(staff)} note={leaving ? `${leaving} leaving soon` : 'Nobody is leaving'} onClick={() => go('people')} />
       </div>
+      <InsightsCard />
       <div className="halves">
         <Card>
           <CardHead icon={ListTodo} title="To do">{todo.length > 0 && <span className="right"><Tag tone="amber">{todo.length}</Tag></span>}</CardHead>
