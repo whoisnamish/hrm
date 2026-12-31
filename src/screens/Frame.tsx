@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { go, useRoute, type Place } from '@/router'
 import { useStore } from '@/store'
@@ -24,7 +24,7 @@ export function Frame({ nav, place, id, name, note, top, fill, children }: { nav
     <div className="app">
       <aside className="side">
         <div className="brand"><span className="mark" aria-hidden>{company[0]}</span><span className="clamp">{company}</span></div>
-        <nav className="nav" aria-label="Main">
+        <nav className="nav" aria-label="Main" style={{ '--n': nav.length } as CSSProperties}>
           <Knob vertical index={nav.findIndex((n) => n.place === place)} />
           {nav.map((n) => (
             <button key={n.place} className="press" aria-current={n.place === place ? 'page' : undefined} onClick={() => go(n.place)}>

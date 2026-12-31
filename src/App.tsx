@@ -1,10 +1,11 @@
-import { CalendarCheck, Palmtree, RotateCcw, Settings, Smartphone, SquareUser, Users } from 'lucide-react'
+import { CalendarCheck, IndianRupee, Palmtree, RotateCcw, Settings, Smartphone, SquareUser, Users } from 'lucide-react'
 import { Tooltip } from 'radix-ui'
 import { go, MY_PLACES, useRoute } from '@/router'
 import { SignIn } from '@/screens/Account'
 import { Employee } from '@/screens/Employee'
 import { Frame } from '@/screens/Frame'
 import { Waiting } from '@/screens/Join'
+import { Attendance } from '@/screens/month/Attendance'
 import { Leave } from '@/screens/Leave'
 import { Month, MonthTop } from '@/screens/month/Month'
 import { People, useWide } from '@/screens/People'
@@ -38,13 +39,13 @@ function Office() {
   const joining = useStore((s) => joinersForHr(s).length)
   return (
     <Frame
-      place={route.place} id={route.place === 'people' && !list ? route.part : route.place} name={hr.name} note={hr.id || 'HR manager'} top={route.place === 'month' && <MonthTop />} fill={list}
+      place={route.place} id={route.place === 'people' && !list ? route.part : route.place} name={hr.name} note={hr.id || 'HR manager'} top={route.place === 'month' && <MonthTop />} fill={list || route.place === 'attendance' || route.place === 'leave'}
       nav={[
-        { place: 'month', name: 'This month', icon: CalendarCheck }, { place: 'people', name: 'People', icon: Users, badge: joining, badgeText: `${joining} waiting to join` },
+        { place: 'month', name: 'This month', icon: IndianRupee }, { place: 'attendance', name: 'Attendance', icon: CalendarCheck }, { place: 'people', name: 'People', icon: Users, badge: joining, badgeText: `${joining} waiting to join` },
         { place: 'leave', name: 'Leave', icon: Palmtree, badge: leave, badgeText: `${leave} waiting` }, { place: 'setup', name: 'Setup', icon: Settings },
       ]}
     >
-      {route.place === 'month' ? <Month /> : route.place === 'people' ? (list ? <People /> : <Person id={route.part} />) : route.place === 'leave' ? <Leave /> : <Setup />}
+      {route.place === 'month' ? <Month /> : route.place === 'attendance' ? <Attendance /> : route.place === 'people' ? (list ? <People /> : <Person id={route.part} />) : route.place === 'leave' ? <Leave /> : <Setup />}
     </Frame>
   )
 }

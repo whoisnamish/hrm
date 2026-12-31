@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
 /** Where you are, kept in the address so Back, Forward and Refresh work. */
-export type Place = 'month' | 'people' | 'leave' | 'setup' | MyPlace
+export type Place = 'month' | 'attendance' | 'people' | 'leave' | 'setup' | MyPlace
 /** The employee's side. */
 export type MyPlace = 'my-leave' | 'my-attendance' | 'my-pay' | 'my-details'
 export interface Route {
@@ -11,13 +11,15 @@ export interface Route {
   extra: string
 }
 
-export const STEPS = ['attendance', 'extras', 'check', 'pay'] as const
+export const STEPS = ['extras', 'check', 'pay'] as const
 export type Step = (typeof STEPS)[number]
 export const MY_PLACES: MyPlace[] = ['my-leave', 'my-attendance', 'my-pay', 'my-details']
-const PLACES: Place[] = ['month', 'people', 'leave', 'setup', ...MY_PLACES]
+const PLACES: Place[] = ['month', 'attendance', 'people', 'leave', 'setup', ...MY_PLACES]
 
 const read = (hash: string): Route => {
   const [place, part = '', extra = ''] = hash.replace(/^#\/?/, '').split('/')
+  // Attendance used to be the first step of the month. Old links still find it.
+  if (place === 'month' && part === 'attendance') return { place: 'attendance', part: extra, extra: '' }
   return PLACES.includes(place as Place) ? { place: place as Place, part, extra } : { place: 'month', part: '', extra: '' }
 }
 const text = (r: Route) => '#/' + [r.place, r.part, r.extra].filter(Boolean).join('/')
