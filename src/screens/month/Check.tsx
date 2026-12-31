@@ -27,9 +27,9 @@ export function Check() {
   const months = [...(s.sample ? [...EARLIER_MONTHS, { month: '2026-11', net: before, people: 23 }] : []), { month: PERIOD.key, net, people: people.length }]
   return (
     <div className="stack">
-      <PageHead title="Check" text={s.locked ? 'Payroll is locked. These figures are final.' : 'Only salaries that need a look are open below.'}>
+      <PageHead title="Check" text={s.locked ? 'Payroll is locked. These figures are final.' : s.attendanceLocked ? 'Only salaries that need a look are open below.' : 'An early look. Lock attendance first to make it final.'}>
         {!s.locked && (
-          <Confirm trigger={<Button kind="main" icon={Lock}>Lock payroll</Button>} icon={Lock} title={`Lock ${PERIOD.name} payroll?`} yes="Lock payroll" no="Not yet" onYes={() => { lockPayroll(); say('Payroll locked'); go('month', 'pay') }}>
+          <Confirm trigger={<Button kind="main" icon={Lock} disabled={!s.attendanceLocked}>Lock payroll</Button>} icon={Lock} title={`Lock ${PERIOD.name} payroll?`} yes="Lock payroll" no="Not yet" onYes={() => { lockPayroll(); say('Payroll locked'); go('month', 'pay') }}>
             <p className="soft">{people.length} people, {rupees(net)}. This can’t be undone. Later mistakes are fixed with a hold or a correction.</p>
             {noBank.length > 0 && <p style={{ marginTop: 12 }}>{noBank.map((p) => p.name).join(' and ')} will stay on hold until there is a bank account.</p>}
           </Confirm>

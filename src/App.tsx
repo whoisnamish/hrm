@@ -1,13 +1,14 @@
-import { CalendarCheck, Palmtree, RotateCcw, Settings, Smartphone, SquareUser, Users } from 'lucide-react'
+import { CalendarCheck, IndianRupee, Palmtree, RotateCcw, Settings, Smartphone, SquareUser, Users } from 'lucide-react'
 import { Tooltip } from 'radix-ui'
 import { go, MY_PLACES, useRoute } from '@/router'
 import { SignIn } from '@/screens/Account'
 import { Employee } from '@/screens/Employee'
 import { Frame } from '@/screens/Frame'
 import { Waiting } from '@/screens/Join'
+import { Attendance } from '@/screens/month/Attendance'
 import { Leave } from '@/screens/Leave'
 import { Month, MonthTop } from '@/screens/month/Month'
-import { People } from '@/screens/People'
+import { People, useWide } from '@/screens/People'
 import { Person } from '@/screens/Person'
 import { Setup } from '@/screens/Setup'
 import { employee, joiner, joinersForHr, reset, update, useStore, waitingForHr } from '@/store'
@@ -31,17 +32,20 @@ function Office() {
   // An address from the employee's side means nothing here.
   const route = (MY_PLACES as string[]).includes(asked.place) ? { ...asked, place: 'month' as const, part: '' } : asked
   const hr = useStore((s) => s.hr)
+  const wide = useWide()
+  // With room beside the list, a person opens there. Coming from pay to fix a bank account keeps its own page and way back.
+  const list = route.place === 'people' && (!route.part || (wide && !route.extra))
   const leave = useStore((s) => waitingForHr(s).length)
   const joining = useStore((s) => joinersForHr(s).length)
   return (
     <Frame
-      place={route.place} id={route.place === 'people' && route.part ? route.part : route.place} name={hr.name} note={hr.id || 'HR manager'} top={route.place === 'month' && <MonthTop />}
+      place={route.place} id={route.place === 'people' && !list ? route.part : route.place} name={hr.name} note={hr.id || 'HR manager'} top={route.place === 'month' && <MonthTop />} fill={list || ['attendance', 'leave', 'setup'].includes(route.place)}
       nav={[
-        { place: 'month', name: 'This month', icon: CalendarCheck }, { place: 'people', name: 'People', icon: Users, badge: joining, badgeText: `${joining} waiting to join` },
+        { place: 'month', name: 'This month', icon: IndianRupee }, { place: 'attendance', name: 'Attendance', icon: CalendarCheck }, { place: 'people', name: 'People', icon: Users, badge: joining, badgeText: `${joining} waiting to join` },
         { place: 'leave', name: 'Leave', icon: Palmtree, badge: leave, badgeText: `${leave} waiting` }, { place: 'setup', name: 'Setup', icon: Settings },
       ]}
     >
-      {route.place === 'month' ? <Month /> : route.place === 'people' ? (route.part ? <Person id={route.part} /> : <People />) : route.place === 'leave' ? <Leave /> : <Setup />}
+      {route.place === 'month' ? <Month /> : route.place === 'attendance' ? <Attendance /> : route.place === 'people' ? (list ? <People /> : <Person id={route.part} />) : route.place === 'leave' ? <Leave /> : <Setup />}
     </Frame>
   )
 }

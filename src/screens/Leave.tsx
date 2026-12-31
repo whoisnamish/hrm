@@ -38,26 +38,33 @@ export function Leave() {
   )
 }
 
+/** How many answered requests show before asking for the rest. */
+const SHORT = 8
+
 function Requests({ answered, done }: { answered: number[]; done: (id: number) => void }) {
   const s = useStore()
   const top = s.requests.filter((r) => r.state === 'waiting' || answered.includes(r.id))
   const old = s.requests.filter((r) => !top.includes(r))
+  const n = top.filter((r) => r.state === 'waiting').length
+  const [all, setAll] = useState(false)
   return (
-    <div className="cols">
-      <div className="stack">
-        <Card>
-          <CardHead icon={Hourglass} title="Waiting" />
-          <div className="rows enter">
+    <div className="stack">
+      <div className="leavetop">
+        <WhoIsAway />
+        <Card className="waitside">
+          <CardHead icon={Hourglass} title="Waiting">{n > 0 && <span className="right"><Tag tone="amber">{n}</Tag></span>}</CardHead>
+          <div className="rows enter" tabIndex={0} role="region" aria-label="Waiting">
             {top.map((r, i) => <Request key={r.id} request={r} index={i} done={done} />)}
             {!top.length && <p className="empty">All answered.</p>}
           </div>
         </Card>
-        <Card>
-          <CardHead icon={ScrollText} title="Answered" />
-          <div className="rows">{old.map((r) => <OldRequest key={r.id} request={r} />)}</div>
-        </Card>
       </div>
-      <WhoIsAway />
+      {old.length > 0 && (
+        <Card>
+          <CardHead icon={ScrollText} title="Answered">{old.length > SHORT && <span className="right"><Button aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${old.length}`}</Button></span>}</CardHead>
+          <div className="answered">{(all ? old : old.slice(0, SHORT)).map((r) => <OldRequest key={r.id} request={r} />)}</div>
+        </Card>
+      )}
     </div>
   )
 }
@@ -113,7 +120,7 @@ function OldRequest({ request: r }: { request: LeaveRequest }) {
   const p = findPerson(s, r.person)
   return (
     <Pop title={p.name} text={`${requestLine(s, r)}, ${days(leaveEffect(s, r).size)}`} trigger={
-      <button className="row" style={{ flexWrap: 'nowrap' }}><Avatar name={p.name} /><span className="grow"><b>{p.name}</b><p>{requestLine(s, r)}</p></span><LeaveTag state={r.state} /></button>
+      <button className="oldone press"><Avatar name={p.name} size="s" /><b>{p.name}</b><LeaveTag state={r.state} /><p>{requestLine(s, r)}</p></button>
     }>
       {(close) => (
         <>
@@ -126,16 +133,16 @@ function OldRequest({ request: r }: { request: LeaveRequest }) {
   )
 }
 
-/** Three weeks at a glance. Faded faces are still waiting for an answer. */
+/** Four weeks at a glance. Dashed names are still waiting for an answer. */
 function WhoIsAway() {
   const s = useStore()
   const start = addDays(TODAY, -parse(TODAY).getUTCDay())
   const shown = range(start, addDays(start, 27))
   const live = s.requests.filter((r) => r.state === 'approved' || r.state === 'waiting').map((r) => ({ r, p: findPerson(s, r.person), days: new Set(workingDays(r, branchOf(s, findPerson(s, r.person)))) }))
   return (
-    <Card>
-      <CardHead icon={CalendarRange} title="Who’s away" />
-      <div style={{ padding: '4px 20px 20px' }}>
+    <Card className="whoaway">
+      <CardHead icon={CalendarRange} title="Who’s away"><span className="right soft small">Dashed means not answered yet</span></CardHead>
+      <div className="awaybox">
         <div className="away">
           {WEEKDAYS.map((d) => <span key={d}>{d}</span>)}
           {shown.map((d) => {
@@ -144,13 +151,12 @@ function WhoIsAway() {
             const box = (
               <div key={d} className={`aday ${isOff(d, s.branches[0]!) ? 'off' : ''} ${d === TODAY ? 'now' : ''}`} tabIndex={here.length ? 0 : undefined} aria-label={here.length ? `${dayOf(d)}: ${label}` : undefined}>
                 {dayOf(d) === 1 ? `${dayOf(d)} ${MONTHS[parse(d).getUTCMonth()]!.slice(0, 3)}` : dayOf(d)}
-                <span className="faces">{here.slice(0, 2).map((x) => <span key={x.r.id} className={x.r.state === 'waiting' ? 'maybe' : ''}><Avatar name={x.p.name} size="s" /></span>)}</span>
+                <span className="faces">{here.slice(0, 2).map((x) => <span key={x.r.id} className={x.r.state === 'waiting' ? 'maybe' : ''}><Avatar name={x.p.name} size="s" /><i>{first(x.p.name)}</i></span>)}{here.length > 2 && <small>{here.length - 2} more</small>}</span>
               </div>
             )
             return here.length ? <Tip key={d} text={label}>{box}</Tip> : box
           })}
         </div>
-        <p className="small soft" style={{ marginTop: 12 }}>Faded faces are still waiting for an answer.</p>
       </div>
     </Card>
   )

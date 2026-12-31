@@ -7,7 +7,7 @@ import { attendanceRows, fileName, saveCsv, savedText, TOTALS } from '@/lib/file
 import { count } from '@/lib/format'
 import { go, useRoute } from '@/router'
 import {
-  blanks, canLock, clearDay, findPerson, lockAttendance, markAllPresent, markDay, markOf, needsReason, onPayroll, openRequests, peopleIn, requestLine, row, unlockAttendance, useStore,
+  attendanceTodo, canLock, clearDay, lockAttendance, markAllPresent, markDay, markOf, needsReason, onPayroll, openRequests, peopleIn, row, unlockAttendance, useStore,
 } from '@/store'
 import type { DayStatus, Mark, Person } from '@/types'
 import { Avatar, Button, Card, Field, Form, Icon, PageHead, Pan, Pop, say, Tabs, Tag, useMistake, CardHead } from '@/ui/kit'
@@ -18,13 +18,14 @@ export const STATUS: Record<DayStatus, string> = {
 export const LETTER: Record<DayStatus, string> = { P: '', HD: '½', A: 'A', WH: 'W', OD: 'D', L: 'L', UL: 'U', UH: 'U', WO: '–', H: 'H', Q: '', X: '' }
 const EDITABLE: DayStatus[] = ['P', 'HD', 'A', 'WH', 'OD']
 const DAYS = monthDays(PERIOD.key)
-const VIEWS = [{ key: 'register', name: 'Register' }, { key: 'today', name: 'Check-in today' }]
+const VIEWS = [{ key: 'register', name: 'Register' }, { key: 'today', name: 'Check-in today' }, { key: 'summary', name: 'Summary' }]
 
 export function Attendance() {
   const s = useStore()
   const { route, direction } = useRoute()
-  const view = route.part === 'attendance' && route.extra === 'today' ? 'today' : 'register'
-  const people = onPayroll(s)
+  const [month, setMonth] = useState(PERIOD.key)
+  const view = VIEWS.find((v) => v.key === route.part)?.key ?? 'register'
+  const at = (k: string) => VIEWS.findIndex((v) => v.key === k)
   if (!s.people.length)
     return (
       <div className="stack">
@@ -32,41 +33,25 @@ export function Attendance() {
         <Card className="iris drop"><div className="paper" aria-hidden><i /><i /><i><Icon of={Table2} /></i></div><h2>Nobody to mark yet</h2><p className="soft">Add your people first. Each one gets a row here.</p><Button kind="main" onClick={() => go('people')}>Go to People</Button></Card>
       </div>
     )
-  const left = blanks(s)
   const waiting = openRequests(s)
-  const todo = [left && count(left, 'box', 'boxes') + ' to mark', waiting.length && count(waiting.length, 'leave request') + ' to answer'].filter(Boolean).join(' and ')
+  const todo = attendanceTodo(s)
   return (
-    <div className="stack">
-      <PageHead title="Attendance" text={s.attendanceLocked ? `${PERIOD.name} is locked for all ${people.length} people.` : todo ? `${todo} before ${PERIOD.name} can be locked.` : `${PERIOD.name} is complete. Lock it to work out salaries.`}>
-        {!s.attendanceLocked && <Button kind="main" icon={Lock} disabled={!canLock(s)} onClick={() => { lockAttendance(); say('Attendance locked'); go('month', 'extras') }}>Lock {PERIOD.name}</Button>}
+    <div className="stack board">
+      <PageHead title="Attendance" text={s.locked ? `Payroll is locked, so ${PERIOD.name} can’t change.` : s.attendanceLocked ? `${PERIOD.name} is locked. Nobody can change it.` : todo ? `${todo} before ${PERIOD.name} can be locked.` : `${PERIOD.name} is complete. Lock it to finish salaries.`}>
+        {!s.attendanceLocked ? <Button kind="main" icon={Lock} disabled={!canLock(s)} onClick={() => { lockAttendance(); say('Attendance locked'); go('month', 'extras') }}>Lock {PERIOD.name}</Button> : !s.locked && <Unlock />}
       </PageHead>
-      {s.locked ? <Notice icon={Lock} text={`Payroll is locked, so ${PERIOD.name} attendance can’t change.`} />
-        : s.attendanceLocked ? <Notice icon={Lock} text={`Nobody can change ${PERIOD.name} until it’s unlocked.`}><Unlock /></Notice>
-        : s.unlockReason && <Notice icon={LockOpen} text={`Unlocked by ${s.hr.name}. Reason: “${s.unlockReason}”`} />}
-      <Tabs label="Attendance" value={view} items={VIEWS} onChange={(k) => go('month', 'attendance', k === 'today' ? k : '', k === 'today' ? 1 : -1)} />
-      <div className="stage"><Pan id={view} direction={direction}>{view === 'today' ? <Today /> : <Register />}</Pan></div>
-    </div>
-  )
-}
-
-function Register() {
-  const s = useStore()
-  const waiting = openRequests(s)
-  return (
-    <div className="stack">
-      {waiting.map((r) => <Notice key={r.id} icon={Hourglass} text={`${findPerson(s, r.person).name} is waiting for an answer: ${requestLine(s, r)}.`}><Button onClick={() => go('leave')}>See request</Button></Notice>)}
-      <Sheet />
-      <div className="cols">
-        <ByDay />
-        <div className="stack"><Summary /><HalfDays /></div>
+      <div className="tools">
+        <Tabs label="Attendance" value={view} items={VIEWS} onChange={(k) => go('attendance', k === 'register' ? '' : k, '', at(k) > at(view) ? 1 : -1)} />
+        {waiting.length > 0 && <Button kind="white" icon={Hourglass} onClick={() => go('leave')}>{count(waiting.length, 'leave request')} waiting</Button>}
+        {view === 'register' && <SheetTools month={month} setMonth={setMonth} />}
       </div>
+      {!s.attendanceLocked && s.unlockReason && <p className="pnote blue"><Icon of={LockOpen} />Unlocked by {s.hr.name}. Reason: “{s.unlockReason}”</p>}
+      <div className="stage"><Pan id={view} direction={direction}>{view === 'today' ? <Today /> : view === 'summary' ? <Overview /> : <Sheet month={month} />}</Pan></div>
     </div>
   )
 }
 
-const Notice = ({ icon, text, children }: { icon: typeof Lock; text: string; children?: React.ReactNode }) => (
-  <Card className="notice"><span className="chip"><Icon of={icon} /></span><p className="grow">{text}</p>{children}</Card>
-)
+const Overview = () => <div className="stack"><ByDay /><div className="halves"><Summary /><HalfDays /></div></div>
 
 function Unlock() {
   const [why, setWhy] = useState('')
@@ -102,10 +87,14 @@ function Today() {
     </div>
   )
   return (
-    <div className="cols">
+    <div className="thirds full lists">
       <Card>
         <CardHead icon={LogIn} title="Not marked yet"><span className="right">{waiting.length ? <Tag tone="amber">{waiting.length}</Tag> : <Tag tone="green" icon={Check}>Everyone</Tag>}</span></CardHead>
-        <div className="rows">{waiting.map(line)}{!waiting.length && <p className="empty">Everyone is marked for {dayMonth(TODAY)}.</p>}</div>
+        <div className="rows" {...scrolls('Not marked yet')}>{waiting.map(line)}{!waiting.length && <p className="empty">Everyone is marked for {dayMonth(TODAY)}.</p>}</div>
+      </Card>
+      <Card>
+        <CardHead icon={Check} title="Checked in"><span className="right"><Tag>{here.length}</Tag></span></CardHead>
+        <div className="rows" {...scrolls('Checked in')}>{here.map(line)}{!here.length && <p className="empty">Nobody yet.</p>}</div>
       </Card>
       <div className="stack">
         <Card className="deep pad">
@@ -113,13 +102,13 @@ function Today() {
           <p className="key">{here.length} of {working.length}</p>
           <p className="soft small" style={{ marginTop: 8 }}>checked in. {count(away.length, 'person', 'people')} away.</p>
         </Card>
-        {here.length > 0 && <Card><CardHead icon={Check} title="Checked in" /><div className="rows">{here.map(line)}</div></Card>}
-        {away.length > 0 && <Card><CardHead icon={CalendarDays} title="Away" /><div className="rows">{away.map(line)}</div></Card>}
+        {away.length > 0 && <Card><CardHead icon={CalendarDays} title="Away" /><div className="rows" {...scrolls('Away')}>{away.map(line)}</div></Card>}
       </div>
     </div>
   )
 }
 
+const scrolls = (label: string) => ({ tabIndex: 0, role: 'region', 'aria-label': label })
 const clock = () => new Date().toTimeString().slice(0, 5)
 
 function CheckIn({ person: p, status, mark }: { person: Person; status: DayStatus; mark?: Mark }) {
@@ -215,24 +204,28 @@ function HalfDays() {
 
 // ---- The register
 
-function Sheet() {
+function SheetTools({ month, setMonth }: { month: string; setMonth: (m: string) => void }) {
   const s = useStore()
-  const [month, setMonth] = useState(PERIOD.key)
+  const dates = monthDays(month)
+  return (
+    <span className="actions right">
+      <Button kind="white" icon={ChevronLeft} aria-label="Earlier month" disabled={month <= PERIOD.key} onClick={() => setMonth(shiftMonth(month, -1))} />
+      <span className="monthname">{monthName(month)}</span>
+      <Button kind="white" icon={ChevronRight} aria-label="Later month" disabled={month >= TODAY.slice(0, 7)} onClick={() => setMonth(shiftMonth(month, 1))} />
+      <Button kind="white" icon={Download} onClick={() => { saveCsv(fileName('attendance', monthName(month)), attendanceRows(s, peopleIn(s, dates), dates)); say(savedText('Attendance')) }}>Export CSV</Button>
+    </span>
+  )
+}
+
+function Sheet({ month }: { month: string }) {
+  const s = useStore()
   const dates = monthDays(month)
   const people = peopleIn(s, dates)
   const rows = people.map((p) => row(s, p, dates))
   const locked = s.attendanceLocked && month === PERIOD.key
   const branch = s.branches[0]!
   return (
-    <Card>
-      <CardHead icon={Table2} title={monthName(month)}>
-        <span className="actions right">
-          <Button icon={ChevronLeft} aria-label="Earlier month" disabled={month <= PERIOD.key} onClick={() => setMonth(shiftMonth(month, -1))} />
-          <Button icon={ChevronRight} aria-label="Later month" disabled={month >= TODAY.slice(0, 7)} onClick={() => setMonth(shiftMonth(month, 1))} />
-          <Button icon={Download} onClick={() => { saveCsv(fileName('attendance', monthName(month)), attendanceRows(s, people, dates)); say(savedText('Attendance')) }}>Export CSV</Button>
-        </span>
-      </CardHead>
-      {!locked && <p className="soft small" style={{ padding: '0 24px 12px' }}>Click a box to mark it, or a date to mark everyone left that day as present.{month === TODAY.slice(0, 7) && ' Today is marked under Check-in.'}</p>}
+    <Card className="full register" style={{ '--rows': people.length } as React.CSSProperties}>
       <div className="sheetwrap" tabIndex={0} role="region" aria-label="Attendance register">
         <table className="sheet">
           <thead>
@@ -249,7 +242,8 @@ function Sheet() {
           <tbody>{people.map((p, i) => <SheetRow key={p.id} person={p} dates={dates} row={rows[i]!} marks={s.attendance[p.id]} locked={locked} />)}</tbody>
         </table>
       </div>
-      <div className="legend" style={{ padding: '4px 24px 20px' }}>
+      <div className="legend sheetkey">
+        {!locked && <p>Click a box to mark it, or a blue date to mark everyone left as present.{month === TODAY.slice(0, 7) && ' Today is marked under Check-in.'}</p>}
         {(['P', 'HD', 'A', 'L', 'UL', 'WH', 'OD', 'WO', 'H', 'Q'] as DayStatus[]).map((k) => <span key={k}><span className={`cell ${k}`} aria-hidden>{LETTER[k]}</span>{STATUS[k]}</span>)}
         <span><span className="cell fixed" aria-hidden />Corrected</span>
       </div>

@@ -217,3 +217,8 @@ it('keeps what people tried out before joining existed', () => {
   expect(store.migrate({ ...old, company: { ...old.company, name: 'Mine' } }, 2)).toMatchObject({ company: { name: 'Mine' }, joinCode: 'KW3321' })
   expect(store.migrate({ ...old, sample: false, company: { ...old.company, name: 'Mine' } }, 2)).toMatchObject({ joiners: [], joinCode: expect.stringMatching(/^MI\d{4}$/) })
 })
+
+it('writes a login reset into the history', () => {
+  store.resetLogin('EMP001')
+  expect(now().history.some((h) => h.person === 'EMP001' && h.title === 'Login reset')).toBe(true)
+})

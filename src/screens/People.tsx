@@ -1,18 +1,19 @@
-import { CalendarClock, Check, Download, FileSpreadsheet, Hourglass, Mail, Phone, Search, TriangleAlert, Upload, UserPlus } from 'lucide-react'
+import { CalendarClock, Check, Download, FileSpreadsheet, Hourglass, IdCard, Mail, Phone, Search, TriangleAlert, Upload, UserPlus } from 'lucide-react'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { TODAY, UPLOAD_ROWS } from '@/data/seed'
-import { checkDetails, checkDob, checkName, checkPay, checkUnique, clean, youngNote } from '@/lib/checks'
+import { checkDetails, checkDob, checkName, checkPay, checkUnique, clean, NO_UAN, youngNote } from '@/lib/checks'
 import { dayMonth, fullDate, lengthText, monthsBetween } from '@/lib/dates'
 import { fileName, peopleRows, saveCsv, savedText } from '@/lib/files'
-import { count, mobileText, normalise, parseMoney } from '@/lib/format'
-import { go } from '@/router'
+import { count, groups, mask, mobileText, normalise, parseMoney } from '@/lib/format'
+import { go, swap, useRoute } from '@/router'
 import { addPeople, firstPassword, hasLeft, joinsLater, missingBank, missingDetails, useStore, type NewPerson } from '@/store'
 import type { Joiner, Person as TPerson } from '@/types'
 import { DateField } from '@/ui/calendar'
-import { Avatar, Button, Card, Chip, Drawer, Field, Form, Icon, PageHead, say, Select, Tag, useMistake } from '@/ui/kit'
+import { Avatar, Button, Card, CardHead, Chip, Drawer, Field, Form, Icon, PageHead, Pair, say, Select, Tag, useMistake } from '@/ui/kit'
 import { JoinCode, JoinerActions, JoinersCard, joinersFirst } from './Joiners'
 import { Choice } from './Leave'
+import { Person } from './Person'
 
 const FILTERS: { name: string; test: (p: TPerson) => boolean }[] = [
   { name: 'Leaving', test: (p) => !!p.lastDay },
@@ -29,12 +30,15 @@ export const personTag = (p: TPerson) =>
 
 export const tenure = (p: TPerson) => lengthText(monthsBetween(p.since, p.lastDay && p.lastDay < TODAY ? p.lastDay : TODAY))
 
-/** What the list shows, kept while you visit someone's page so you come back to the same place. */
+/** What the list shows, kept while you are elsewhere so you come back to the same place. */
 const useList = create<{ find: string; filter: string; dept: string; picked: string }>()(() => ({ find: '', filter: '', dept: '', picked: '' }))
 
 /** Below this there is no room for two columns, so a name opens the person's page straight away. */
 const WIDE = '(min-width: 960px)'
-const useWide = () => useSyncExternalStore((tell) => { const m = matchMedia(WIDE); m.addEventListener('change', tell); return () => m.removeEventListener('change', tell) }, () => matchMedia(WIDE).matches)
+export const useWide = () => useSyncExternalStore((tell) => { const m = matchMedia(WIDE); m.addEventListener('change', tell); return () => m.removeEventListener('change', tell) }, () => matchMedia(WIDE).matches)
+
+/** Shows someone beside the list. Only employees have an address of their own. */
+const pick = (id: string) => { useList.setState({ picked: id }); swap('people', useStore.getState().people.some((p) => p.id === id) ? id : '') }
 
 const listTag = (p: TPerson) =>
   personTag(p) ?? (missingDetails(p).length ? <Tag tone="amber">Missing details</Tag> : p.appraisalDue ? <Tag tone="blue">Appraisal due</Tag> : null)
@@ -44,7 +48,8 @@ export function People() {
   const everyJoiner = useStore((s) => s.joiners)
   const departments = useStore((s) => s.company.departments)
   const company = useStore((s) => s.company.name)
-  const { find, filter, dept, picked } = useList()
+  const { find, filter, dept, picked: last } = useList()
+  const picked = useRoute((r) => r.route.part) || last
   const wide = useWide()
   const box = useRef<HTMLDivElement>(null)
   const q = find.trim().toLowerCase()
@@ -56,9 +61,9 @@ export function People() {
   const joiner = joiners.find((j) => j.id === picked)
   const person = joiner ? undefined : (shown.find((p) => p.id === picked) ?? shown[0])
   const open = joiner ?? person ?? joiners[0]
-  const pick = (id: string) => (wide ? useList.setState({ picked: id }) : go('people', id))
+  const choose = (id: string) => (wide ? pick(id) : go('people', id))
 
-  // Coming back from someone's page, their row is in view again.
+  // Whoever is open, their row starts in view.
   useEffect(() => {
     const row = box.current?.querySelector<HTMLElement>('[aria-current]')
     if (row && box.current) box.current.scrollTop = row.offsetTop - box.current.clientHeight / 2 + row.offsetHeight / 2
@@ -82,7 +87,7 @@ export function People() {
       </PageHead>
       {!wide && <JoinersCard />}
       {!people.length && !joiners.length ? <p className="empty">Nobody here yet. Add your first person.</p> : (
-        <div className="split">
+        <div className="duo">
           <Card className="plist">
             <div className="tools">
               <div className="search"><Icon of={Search} /><input className="input" aria-label="Search people" placeholder="Name, designation or ID" value={find} onChange={(e) => useList.setState({ find: e.target.value })} /></div>
@@ -90,12 +95,12 @@ export function People() {
               <Choice label="Show" value={filter} all="Everyone" options={FILTERS.map((f) => ({ value: f.name, name: `${f.name} (${people.filter(f.test).length})` }))} onChange={(v) => useList.setState({ filter: v })} />
             </div>
             <div className="pscroll" ref={box} onKeyDown={arrows}>
-              {joiners.map((j) => <Row key={j.id} who={j} on={open === j} tag={j.note ? <Tag tone="amber">Sent back</Tag> : <Tag tone="blue">Waiting to join</Tag>} onClick={() => pick(j.id)} />)}
-              {shown.map((p) => <Row key={p.id} who={p} on={wide && open === p} tag={listTag(p)} onClick={() => pick(p.id)} />)}
+              {joiners.map((j) => <Row key={j.id} who={j} on={open === j} tag={j.note ? <Tag tone="amber">Sent back</Tag> : <Tag tone="blue">Waiting to join</Tag>} onClick={() => choose(j.id)} />)}
+              {shown.map((p) => <Row key={p.id} who={p} on={wide && open === p} tag={listTag(p)} onClick={() => choose(p.id)} />)}
               {!shown.length && !joiners.length && <p className="empty">Nobody matches.</p>}
             </div>
           </Card>
-          {wide && open && <Card className="pview">{person ? <Profile key={person.id} person={person} /> : <JoinerProfile key={open.id} joiner={open as Joiner} />}</Card>}
+          {wide && open && <section className="pview" tabIndex={0} aria-label={open.name} key={open.id}>{person ? <Person id={person.id} beside={<Glance person={person} />} /> : <JoinerProfile joiner={open as Joiner} />}</section>}
         </div>
       )}
     </div>
@@ -106,8 +111,8 @@ const Row = ({ who, on, tag, onClick }: { who: { name: string; role: string }; o
   <button className="prow" aria-current={on || undefined} onClick={onClick}><Avatar name={who.name} /><span className="grow"><b>{who.name}</b><p>{who.role}</p></span>{tag}</button>
 )
 
-/** Only for looking. Every change is made on the person's page. */
-function Profile({ person: p }: { person: TPerson }) {
+/** What needs attention and the first things people look for, above the full record. */
+function Glance({ person: p }: { person: TPerson }) {
   const missing = missingDetails(p)
   const notes: { tone: 'amber' | 'red' | 'blue'; text: string }[] = []
   if (p.lastDay) notes.push({ tone: 'amber', text: hasLeft(p) ? `Left on ${fullDate(p.lastDay)}` : `Last day is ${fullDate(p.lastDay)}` })
@@ -115,38 +120,46 @@ function Profile({ person: p }: { person: TPerson }) {
   if (p.appraisalDue) notes.push({ tone: 'blue', text: 'Yearly appraisal is due' })
   return (
     <>
-      <div className="phead iris"><Avatar name={p.name} size="l" /><div className="grow"><h2>{p.name}</h2><p className="soft">{p.role}, {p.department}</p></div><Button kind="dark" onClick={() => go('people', p.id)}>Open full page</Button></div>
-      <div className="pbody enter">
-        {notes.map((n) => <p className={`pnote ${n.tone}`} key={n.text}><Icon of={n.tone === 'blue' ? CalendarClock : TriangleAlert} />{n.text}</p>)}
-        <dl className="pfacts">
-          <Fact name={joinsLater(p) ? 'Joins' : 'Joining date'}>{fullDate(p.since)}</Fact>
-          <Fact name="Tenure">{joinsLater(p) ? 'Not started yet' : tenure(p)}</Fact>
-          <Fact name="Department">{p.department}</Fact>
-          <Fact name="Employee ID">{p.id}</Fact>
-        </dl>
-        <Reach mobile={p.details.mobile} email={p.details.email} />
-      </div>
+      {notes.map((n) => <p className={`pnote ${n.tone}`} key={n.text}><Icon of={n.tone === 'blue' ? CalendarClock : TriangleAlert} />{n.text}</p>)}
+      <Card className="pad"><dl className="pfacts">
+        <Fact name={joinsLater(p) ? 'Joins' : 'Joining date'}>{fullDate(p.since)}</Fact>
+        <Fact name="Tenure">{joinsLater(p) ? 'Not started yet' : tenure(p)}</Fact>
+        <Fact name="Department">{p.department}</Fact>
+        <Fact name="Employee ID">{p.id}</Fact>
+      </dl></Card>
     </>
   )
 }
 
 function JoinerProfile({ joiner: j }: { joiner: Joiner }) {
+  const d = j.details
   return (
-    <>
-      <div className="phead iris"><Avatar name={j.name} size="l" /><div className="grow"><h2>{j.name}</h2><p className="soft">{j.role}, {j.department}</p></div><JoinerActions joiner={j} onIn={(id) => useList.setState({ picked: id })} /></div>
-      <div className="pbody enter">
-        <p className={`pnote ${j.note ? 'amber' : 'blue'}`}><Icon of={Hourglass} />{j.note ? `Sent back. You said: “${j.note}”` : `Waiting to join. Sent on ${fullDate(j.sent)}`}</p>
-        <dl className="pfacts"><Fact name="Joining date">{fullDate(j.since)}</Fact><Fact name="Department">{j.department}</Fact></dl>
-        <Reach mobile={j.details.mobile} email={j.details.email} />
-      </div>
-    </>
+    <div className="stack">
+      <Card className="iris profile">
+        <Avatar name={j.name} size="l" />
+        <div className="grow">
+          <h2>{j.name}</h2>
+          <p className="soft">{j.role}, {j.department}</p>
+          <div className="contact"><span><Icon of={Phone} />{mobileText(d.mobile)}</span>{d.email && <span><Icon of={Mail} />{d.email}</span>}</div>
+        </div>
+        <JoinerActions joiner={j} onIn={pick} />
+      </Card>
+      <p className={`pnote ${j.note ? 'amber' : 'blue'}`}><Icon of={Hourglass} />{j.note ? `Sent back. You said: “${j.note}”` : `Waiting to join. Sent on ${fullDate(j.sent)}`}</p>
+      <Card className="pad">
+        <CardHead icon={IdCard} title="Details" />
+        <Pair name="Joining date">{fullDate(j.since)}</Pair>
+        <Pair name="Date of birth">{fullDate(d.dob)}</Pair>
+        <Pair name="PAN">{mask(d.pan)}</Pair>
+        <Pair name="Aadhaar">{mask(d.aadhaar)}</Pair>
+        <Pair name="UAN for PF">{d.uan === NO_UAN ? 'Doesn’t have one yet' : groups(d.uan)}</Pair>
+        <Pair name="Bank account">{mask(d.account) || 'Adding it later'}</Pair>
+        {d.ifsc && <Pair name="IFSC code">{d.ifsc}</Pair>}
+      </Card>
+    </div>
   )
 }
 
 const Fact = ({ name, children }: { name: string; children: ReactNode }) => <div><dt>{name}</dt><dd>{children}</dd></div>
-const Reach = ({ mobile, email }: { mobile: string; email: string }) => (
-  <div className="preach"><h3>Contact</h3><p><Icon of={Phone} /><span className="num">{mobileText(mobile)}</span></p>{email && <p><Icon of={Mail} /><span className="grow">{email}</span></p>}</div>
-)
 
 const BLANK = { name: '', dob: '', mobile: '', role: '', department: '', branch: '', pan: '', aadhaar: '', pay: '', since: '2027-01-04' }
 

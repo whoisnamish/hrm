@@ -7,7 +7,7 @@ import {
 } from '@/data/seed'
 import { dayMonth, dayOf, isOff, leaveSize, monthDays, spanText, workingDays } from '@/lib/dates'
 import { checkDetails, NO_UAN } from '@/lib/checks'
-import { normalise, rupees } from '@/lib/format'
+import { count, normalise, rupees } from '@/lib/format'
 import { calculatePay } from '@/payroll/engine'
 import type { Branch, DayStatus, Details, Education, Extra, Joiner, LeaveRequest, Mark, PayResult, PayRules, Person, SalaryStructure, Work } from '@/types'
 
@@ -75,7 +75,7 @@ export function makeCode(company: string, old = ''): string {
 
 export const useStore = create<State>()(persist(() => seed(), { name: 'hrm-sample', version: 3, migrate }))
 
-const change = (fn: (s: State) => void) => useStore.setState((s) => produce(s, fn))
+const change = (fn: (s: State) => void) => useStore.setState((s) => produce(s, (d) => { fn(d) }))
 const person = (s: State, id: string) => s.people.find((p) => p.id === id)!
 const log = (s: State, id: string, title: string, remark: string) =>
   s.history.unshift({ id: s.nextId++, person: id, title, remark, when: TODAY, by: (s.viewer === 'employee' && employee(s)?.name) || s.hr.name })
@@ -156,12 +156,17 @@ export const lastTotal = (s: State) => onPayroll(s).reduce((sum, p) => sum + (la
 export const blanks = (s: State) => onPayroll(s).reduce((n, p) => n + monthRow(s, p).filter((d) => d === 'Q').length, 0)
 export const openRequests = (s: State) =>
   s.requests.filter((r) => r.state === 'waiting' && r.from <= MONTH_END && r.to >= MONTH_START)
+/** The same, in words. */
+export const attendanceTodo = (s: State) => {
+  const left = blanks(s), waiting = openRequests(s).length
+  return [left && `${count(left, 'box', 'boxes')} to mark`, waiting && `${count(waiting, 'leave request')} to answer`].filter(Boolean).join(' and ')
+}
 export const canLock = (s: State) => onPayroll(s).length > 0 && !blanks(s) && !openRequests(s).length
 
 export const waitingForHr = (s: State) => s.requests.filter((r) => r.state === 'waiting' && r.person !== s.hr.id)
 export const allFiles = (s: State) => !!(s.files.bank && s.files.slips && s.files.pf)
 export const stepsDone = (s: State) => [
-  s.attendanceLocked, s.attendanceLocked && s.extrasChecked, !!s.locked, !!s.locked && allFiles(s),
+  s.extrasChecked, !!s.locked, !!s.locked && allFiles(s),
 ]
 
 export interface Look { person: Person; pay: PayResult; last: PayResult | null; diff: number | null; reasons: string[]; problems: { text: string; action: string; to: 'person' | 'extras' }[] }
