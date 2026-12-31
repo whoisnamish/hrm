@@ -472,6 +472,33 @@ body:has(.paper-sheet) .sample { display: none; }
   .prow { scroll-margin-bottom: 140px; }
   .pscroll { overflow: visible; mask: none; -webkit-mask: none; }
 }
+/* ---------- Setup ---------- */
+.setlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 12px 8px; }
+.setlist .prow { min-height: 68px; }
+.setlist .prow[aria-current] .chip { background: var(--pill); color: #fff; box-shadow: none; }
+.setpair { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.settiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.settile { display: grid; gap: 4px; align-content: start; justify-items: start; padding: 20px; border-radius: 18px; background: var(--fill-soft); transition: transform 0.1s var(--out), background 0.15s; }
+.settile .chip { margin-bottom: 12px; }
+@media (hover: hover) { .settile:hover { background: var(--fill); } .branchcard:hover { box-shadow: var(--shadow-up); } }
+.btn.onblue, .btn.onblue:hover:not(:disabled) { background: #ffffff2e; }
+.paysplit { display: flex; flex-direction: column; }
+.paysplit .kv.total { margin-top: auto; }
+.deep .split { height: 14px; margin: 4px 0 12px; }
+.deep .split i { border-radius: 7px; }
+.deep .kv > span:first-child, .deep .kv.total > * { color: #fff; }
+.deep .kv, .deep .kv + .kv, .deep .kv.total { box-shadow: inset 0 1px 0 #ffffff2e; }
+.deep .splitrows .kv:first-child { box-shadow: none; }
+.deep .kv.total > span:first-child { font-size: 15px; font-weight: 500; }
+.splitrows i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 10px; }
+.branchcard { display: block; width: 100%; transition: transform 0.1s var(--out), box-shadow 0.15s; }
+.weekrow { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 8px 0 20px; }
+.weekrow > span { display: grid; place-items: center; height: 44px; border-radius: 14px; background: var(--fill-soft); font-weight: 500; }
+.weekrow > .off { background: var(--black); color: #fff; }
+.branchcard .kv > b { color: var(--ink); }
+.setpair > :only-child { grid-column: 1 / -1; }
+@container (min-width: 640px) { .setpair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 /* A record in two facing columns, or one where there is no room. */
 .facing { container-type: inline-size; }
 .facingin, .facingin > div { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-content: start; }

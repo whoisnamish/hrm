@@ -1,55 +1,70 @@
-import { Briefcase, Building2, CalendarHeart, ChevronRight, Clock3, Landmark, MapPin, Minus, Network, Palmtree, PieChart, Plus, ShieldCheck, Stethoscope, Trash2, Umbrella, Users, X } from 'lucide-react'
+import { ArrowLeft, Briefcase, Building2, CalendarHeart, ChevronRight, Clock3, IndianRupee, Landmark, MapPin, Minus, Network, Palmtree, PieChart, Plus, ShieldCheck, Stethoscope, Trash2, Umbrella, X, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
-import { Split } from '@/charts/charts'
-import { PERIOD, STATES } from '@/data/seed'
+import { PERIOD, STATES, TODAY } from '@/data/seed'
 import { dayMonth, WEEKDAYS } from '@/lib/dates'
 import { count, days, parseMoney, rupees } from '@/lib/format'
-import { go, useRoute } from '@/router'
-import { inUse, onPayroll, saveRule, update, useStore, type RuleKind } from '@/store'
-import type { LeaveType } from '@/types'
+import { go, swap, useRoute } from '@/router'
+import { inUse, onPayroll, saveRule, update, useStore, type RuleKind, type State } from '@/store'
+import type { Branch, LeaveType } from '@/types'
 import { DateField } from '@/ui/calendar'
-import { Avatar, Button, Card, CardHead, Chip, Drawer, Field, Form, Icon, PageHead, Pan, Pop, Reveal, say, Select, Tabs, Tag, useMistake } from '@/ui/kit'
+import { Avatar, Button, Card, CardHead, Chip, Drawer, Field, Form, Icon, PageHead, Pair, Pop, Reveal, say, Select, Tag, useMistake } from '@/ui/kit'
+import { useWide } from './People'
 
-const TABS = [
-  { key: 'company', name: 'Company', view: Company }, { key: 'branches', name: 'Branches', view: Branches }, { key: 'pay-rules', name: 'Pay rules', view: PayRules },
-  { key: 'leave-types', name: 'Leave types', view: LeaveTypes }, { key: 'access', name: 'Access', view: Access },
+/** Each setting says what it is set to now, so the list alone answers most questions. */
+const PARTS: { key: string; name: string; icon: LucideIcon; now: (s: State) => string; view: () => React.ReactNode }[] = [
+  { key: 'company', name: 'Company', icon: Building2, now: (s) => s.company.name, view: Company },
+  { key: 'departments', name: 'Departments', icon: Network, now: (s) => `${count(s.company.departments.length, 'department')}, ${count(s.company.designations.length, 'designation')}`, view: Departments },
+  { key: 'branches', name: 'Branches', icon: MapPin, now: (s) => s.branches.length > 1 ? s.branches.map((b) => b.name).join(', ') : `${s.branches[0]!.name}, ${s.branches[0]!.city}`, view: Branches },
+  { key: 'pay-rules', name: 'Pay rules', icon: IndianRupee, now: ({ rules: r }) => `PF ${r.pfRate ? r.pfRate + '%' : 'off'}, ESI ${r.esiRate ? r.esiRate + '%' : 'off'}, tax ${r.professionalTax ? rupees(r.professionalTax) : 'off'}`, view: PayRules },
+  { key: 'leave-types', name: 'Leave types', icon: Palmtree, now: (s) => s.leaveTypes.map((t) => `${t.name.replace(/ leave$/i, '')} ${t.days}`).join(', '), view: LeaveTypes },
+  { key: 'access', name: 'Access', icon: ShieldCheck, now: (s) => count(s.access.length, 'person', 'people'), view: Access },
 ]
 
 export function Setup() {
-  const { route, direction } = useRoute()
-  const at = Math.max(0, TABS.findIndex((t) => t.key === route.part))
-  const View = TABS[at]!.view
-  const noTax = useStore((s) => !s.sample && !s.rules.professionalTax)
+  const part = useRoute((r) => r.route.part)
+  const s = useStore()
+  const wide = useWide()
+  const picked = PARTS.find((p) => p.key === part)
+  const open = picked ?? (wide ? PARTS[0]! : undefined)
+  const noTax = !s.sample && !s.rules.professionalTax
+  // With no room beside the list, a setting opens on its own with a way back.
+  if (!wide && open) return (
+    <div className="stack">
+      <div><Button kind="white" icon={ArrowLeft} onClick={() => go('setup', '', '', -1)}>Setup</Button></div>
+      <h1 tabIndex={-1}>{open.name}</h1>
+      <open.view />
+    </div>
+  )
   return (
     <div className="stack">
       <PageHead title="Setup" text={noTax ? 'Check Pay rules before the first payroll. Professional tax is off until you set it for your state.' : 'Everything is filled in. Change it only when a rule changes.'} />
-      <Tabs label="Setup" value={TABS[at]!.key} items={TABS} onChange={(k) => go('setup', k, '', TABS.findIndex((t) => t.key === k) > at ? 1 : -1)} />
-      <div className="stage"><Pan id={TABS[at]!.key} direction={direction}><View /></Pan></div>
+      <div className="duo">
+        <Card className="setlist" aria-label="Settings">
+          {PARTS.map((p) => (
+            <button key={p.key} className="prow" aria-current={(wide && p === open) || undefined} onClick={() => (wide ? swap('setup', p.key) : go('setup', p.key, '', 1))}>
+              <Chip icon={p.icon} /><span className="grow"><b>{p.name}</b><p>{p.now(s)}</p></span>{!wide && <Icon of={ChevronRight} />}
+            </button>
+          ))}
+        </Card>
+        {open && <section className="pview" tabIndex={0} aria-label={open.name} key={open.key}><div className="stack"><open.view /></div></section>}
+      </div>
     </div>
   )
 }
-
-const Line = ({ icon, tone, title, text, note, ...rest }: { icon: typeof Plus; tone?: string; title: string; text: string; note?: string } & React.ButtonHTMLAttributes<HTMLButtonElement> & { ref?: React.Ref<HTMLButtonElement> }) => (
-  <button className="row" style={{ flexWrap: 'nowrap' }} {...rest}><Chip icon={icon} tone={tone} /><span className="grow"><b>{title}</b><p>{text}</p>{note && <Tag tone="blue">{note}</Tag>}</span><Icon of={ChevronRight} /></button>
-)
 
 function Company() {
   const { company, branches } = useStore()
   const [name, setName] = useState(company.name)
   const m = useMistake()
   return (
-    <div className="cols">
-      <div className="stack">
-        <Card className="pad">
-          <CardHead icon={Building2} title="Company" />
-          <Form onSend={() => { if (!name.trim()) return m.fail('name', 'Enter the company name.'); update((s) => void (s.company.name = name.trim())); say('Saved') }}>
-            <div style={{ marginTop: -16 }}><Field label="Name" name="name" value={name} onChange={setName} mistake={m.mistake} /></div>
-            <div className="formend"><Button kind="dark" type="submit" disabled={name.trim() === company.name}>Save</Button></div>
-          </Form>
-        </Card>
-        <NameList list="departments" title="Departments" one="department" icon={Network} />
-        <NameList list="designations" title="Designations" one="designation" icon={Briefcase} />
-      </div>
+    <div className="setpair">
+      <Card className="pad">
+        <CardHead icon={Building2} title="Company" />
+        <Form onSend={() => { if (!name.trim()) return m.fail('name', 'Enter the company name.'); update((s) => void (s.company.name = name.trim())); say('Saved') }}>
+          <div style={{ marginTop: -16 }}><Field label="Name" name="name" value={name} onChange={setName} mistake={m.mistake} /></div>
+          <div className="formend"><Button kind="dark" type="submit" disabled={name.trim() === company.name}>Save</Button></div>
+        </Form>
+      </Card>
       <Card className="iris pad" aria-label="How a payslip looks">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><span className="mark">{(name.trim() || 'K')[0]}</span><div><b>{name || 'Company name'}</b><p className="soft small">{branches[0]!.city}, {branches[0]!.state}</p></div></div>
         <div style={{ background: '#ffffffb3', borderRadius: 18, padding: '8px 16px', marginTop: 20 }}>
@@ -57,6 +72,15 @@ function Company() {
         </div>
         <p className="small soft" style={{ marginTop: 16 }}>This is how it looks on every payslip.</p>
       </Card>
+    </div>
+  )
+}
+
+function Departments() {
+  return (
+    <div className="setpair">
+      <NameList list="departments" title="Departments" one="department" icon={Network} />
+      <NameList list="designations" title="Designations" one="designation" icon={Briefcase} />
     </div>
   )
 }
@@ -105,8 +129,9 @@ function Branches() {
   const [f, set] = useState({ name: '', city: '', state: branches[0]!.state })
   const m = useMistake()
   return (
-    <Card>
-      <CardHead icon={MapPin} title="Branches">
+    <>
+      <Card className="pad">
+        <div className="cardhead" style={{ paddingBottom: 0 }}><Chip icon={MapPin} /><h3>{count(branches.length, 'branch', 'branches')}</h3>
         <span className="right">
           <Pop title="Add a branch" text="It starts with the same holidays as your first one." trigger={<Button kind="dark" icon={Plus}>Add branch</Button>} onOpen={(o) => { if (o) { set({ name: '', city: '', state: branches[0]!.state }); m.clear() } }}>
             {(close) => (
@@ -124,11 +149,28 @@ function Branches() {
             )}
           </Pop>
         </span>
-      </CardHead>
-      <div className="rows">
-        {branches.map((b, i) => <BranchDrawer key={b.name} index={i} trigger={<Line icon={Building2} title={b.name} text={`${b.city}, ${b.state}. Off on ${b.weeklyOff.join(', ') || 'no fixed day'}. ${count(people.filter((p) => p.branch === b.name).length, 'person', 'people')}.`} />} />)}
+        </div>
+      </Card>
+      <div className="setpair">
+        {branches.map((b, i) => <BranchDrawer key={b.name} index={i} trigger={<BranchCard branch={b} people={people.filter((p) => p.branch === b.name).length} />} />)}
       </div>
-    </Card>
+    </>
+  )
+}
+
+/** The week and the next holidays, readable without opening it. */
+const BranchCard = ({ branch: b, people, ...rest }: { branch: Branch; people: number } & React.ButtonHTMLAttributes<HTMLButtonElement> & { ref?: React.Ref<HTMLButtonElement> }) => {
+  const next = b.holidays.filter((h) => h.date >= TODAY)
+  return (
+    <button className="card pad branchcard press" {...rest}>
+      <span className="cardhead"><Chip icon={Building2} /><span className="grow"><b>{b.name}</b><p className="soft small">{b.city}, {b.state}. {count(people, 'person', 'people')}.</p></span><Icon of={ChevronRight} /></span>
+      <span className="soft small">Weekly offs</span>
+      <span className="weekrow">{WEEKDAYS.map((d) => <span key={d} className={b.weeklyOff.includes(d) ? 'off' : ''}>{d}{b.weeklyOff.includes(d) && <span className="sr"> off</span>}</span>)}</span>
+      <span className="soft small">Next holidays</span>
+      {next.slice(0, 4).map((h) => <span className="kv" key={h.date}><b>{h.name}</b><span className="soft">{dayMonth(h.date)}</span></span>)}
+      {next.length > 4 && <span className="soft small">and {next.length - 4} more</span>}
+      {!next.length && <span>None added yet</span>}
+    </button>
   )
 }
 
@@ -168,31 +210,43 @@ function BranchDrawer({ index, trigger }: { index: number; trigger: React.ReactN
   )
 }
 
+/** The pay the examples on this page use. */
+const EXAMPLE = 30000
+
 function PayRules() {
   const { rules: r, structure: t, plannedRules, branches } = useStore()
   const planned = (k: RuleKind) => { const n = plannedRules[k]; return n && `${k === 'pt' ? rupees(n.rate) : n.rate + '%'} from ${dayMonth(n.from)}` }
+  const parts = [{ name: 'Basic', percent: t.basic, colour: '#fff' }, { name: 'HRA', percent: t.hra, colour: '#ffffffa6' }, { name: 'Special allowance', percent: 100 - t.basic - t.hra, colour: '#ffffff66' }]
   return (
-    <div className="cols">
-      <div className="stack">
-        <Card>
-          <CardHead icon={Landmark} title="Government deductions" />
-          <div className="rows">
-            <RuleForm kind="pf" trigger={<Line icon={ShieldCheck} tone="blue" title="PF" text={r.pfRate ? `${r.pfRate}% of basic pay, counted up to ${rupees(r.pfCap)}.` : 'Off'} note={planned('pf')} />} />
-            <RuleForm kind="esi" trigger={<Line icon={Stethoscope} tone="blue" title="ESI" text={r.esiRate ? `${r.esiRate}% for people earning up to ${rupees(r.esiLimit)}.` : 'Off'} note={planned('esi')} />} />
-            <RuleForm kind="pt" trigger={<Line icon={Landmark} tone="blue" title="Professional tax" text={r.professionalTax ? `${rupees(r.professionalTax)} a month, ${branches[0]!.state}.` : 'Off'} note={planned('pt')} />} />
-          </div>
+    <>
+      <Card className="pad">
+        <CardHead icon={Landmark} title="Government deductions" />
+        <div className="settiles">
+          <RuleForm kind="pf" trigger={<Tile name="PF" big={r.pfRate ? `${r.pfRate}%` : 'Off'} text={r.pfRate ? `of basic pay, counted up to ${rupees(r.pfCap)}` : ''} note={planned('pf')} />} />
+          <RuleForm kind="esi" trigger={<Tile name="ESI" big={r.esiRate ? `${r.esiRate}%` : 'Off'} text={r.esiRate ? `for people earning up to ${rupees(r.esiLimit)}` : ''} note={planned('esi')} />} />
+          <RuleForm kind="pt" trigger={<Tile name="Professional tax" big={r.professionalTax ? rupees(r.professionalTax) : 'Off'} text={r.professionalTax ? `a month, ${branches[0]!.state}` : ''} note={planned('pt')} />} />
+        </div>
+      </Card>
+      <div className="setpair">
+        <Card className="deep pad paysplit">
+          <div className="cardhead"><Chip icon={PieChart} tone="glass" /><h3>How pay is split</h3><span className="right"><StructureForm /></span></div>
+          <div className="split" aria-hidden>{parts.map((p) => p.percent > 0 && <i key={p.name} style={{ flexGrow: p.percent, background: p.colour }} />)}</div>
+          <div className="splitrows">{parts.map((p) => <div className="kv" key={p.name}><span><i style={{ background: p.colour }} />{p.name}, {p.percent}%</span><span>{rupees((EXAMPLE * p.percent) / 100)}</span></div>)}</div>
+          <Pair name="Monthly pay in this example" total>{rupees(EXAMPLE)}</Pair>
         </Card>
-        <Card>
-          <CardHead icon={PieChart} title="How pay is split"><span className="right"><StructureForm /></span></CardHead>
-          <div style={{ padding: '4px 24px 24px' }}>
-            <Split parts={[{ name: 'Basic', value: t.basic, shown: `${t.basic}%`, colour: '#1d55cf' }, { name: 'HRA', value: t.hra, shown: `${t.hra}%`, colour: '#93b6f8' }, { name: 'Special allowance', value: 100 - t.basic - t.hra, shown: `${100 - t.basic - t.hra}%`, colour: '#3a3a3f' }]} />
-          </div>
-        </Card>
+        <HalfDayRule />
       </div>
-      <HalfDayRule />
-    </div>
+    </>
   )
 }
+
+/** One setting as a big figure. Click it to change it. */
+const Tile = ({ name, big, text, note, icon, ...rest }: { name: string; big: string; text: string; note?: string; icon?: LucideIcon } & React.ButtonHTMLAttributes<HTMLButtonElement> & { ref?: React.Ref<HTMLButtonElement> }) => (
+  <button className="settile press" {...rest}>
+    {icon && <Chip icon={icon} tone="blue" />}
+    <span className="soft">{name}</span><span className="key">{big}</span>{text && <span className="soft small">{text}</span>}{note && <Tag tone="blue">{note}</Tag>}
+  </button>
+)
 
 /** The rule changes in place, with a worked example that follows every tap. */
 function HalfDayRule() {
@@ -206,12 +260,14 @@ function HalfDayRule() {
       <div className="line"><span>Free each month</span>
         <span className="stepper"><Button icon={Minus} aria-label="Fewer" disabled={!r.freeHalfDays} onClick={() => put({ freeHalfDays: r.freeHalfDays - 1 })} /><b aria-live="polite">{r.freeHalfDays}</b><Button icon={Plus} aria-label="More" disabled={r.freeHalfDays >= 10} onClick={() => put({ freeHalfDays: r.freeHalfDays + 1 })} /></span>
       </div>
-      <Select label="After that, take from" name="from" value={r.halfDayFrom} onChange={(v) => put({ halfDayFrom: v as 'pay' | 'leave' })} options={[{ value: 'pay', name: 'Pay' }, { value: 'leave', name: 'Earned leave' }]} />
-      <Reveal open={r.halfDayFrom === 'pay'}><Select label="Each one costs" name="cost" value={String(r.halfDayCost)} onChange={(v) => put({ halfDayCost: Number(v) })} options={[{ value: '0.5', name: 'Half a day' }, { value: '0.25', name: 'A quarter of a day' }]} /></Reveal>
+      <div className="two">
+        <Select label="After that, take from" name="from" value={r.halfDayFrom} onChange={(v) => put({ halfDayFrom: v as 'pay' | 'leave' })} options={[{ value: 'pay', name: 'Pay' }, { value: 'leave', name: 'Earned leave' }]} />
+        <Reveal open={r.halfDayFrom === 'pay'}><Select label="Each one costs" name="cost" value={String(r.halfDayCost)} onChange={(v) => put({ halfDayCost: Number(v) })} options={[{ value: '0.5', name: 'Half a day' }, { value: '0.25', name: 'A quarter' }]} /></Reveal>
+      </div>
       <div style={{ background: 'var(--fill-soft)', borderRadius: 20, padding: 16, marginTop: 24 }}>
-        <p className="small soft" style={{ marginBottom: 12 }}>Someone on ₹30,000 takes 5 half-days in a 30-day month</p>
+        <p className="small soft" style={{ marginBottom: 12 }}>Someone on {rupees(EXAMPLE)} takes 5 half-days in a 30-day month</p>
         <div className="halfdots" aria-hidden>{[1, 2, 3, 4, 5].map((n) => <div key={n} className={n <= r.freeHalfDays ? 'free' : ''}><b>{n}</b>{n <= r.freeHalfDays ? 'Free' : r.halfDayFrom === 'leave' ? 'Leave' : r.halfDayCost === 0.5 ? '−½' : '−¼'}</div>)}</div>
-        <p style={{ marginTop: 16 }}><b className="num" style={{ fontSize: 22 }}>{rupees((30000 * (30 - lost)) / 30)}</b> <span className="soft">{over === 0 ? 'nothing is cut' : r.halfDayFrom === 'leave' ? `${days(over / 2)} of leave used` : `${days(lost)} cut`}</span></p>
+        <p style={{ marginTop: 16 }}><b className="num" style={{ fontSize: 22 }}>{rupees((EXAMPLE * (30 - lost)) / 30)}</b> <span className="soft">{over === 0 ? 'nothing is cut' : r.halfDayFrom === 'leave' ? `${days(over / 2)} of leave used` : `${days(lost)} cut`}</span></p>
       </div>
       {locked && <p className="small soft" style={{ marginTop: 12 }}>{PERIOD.name} is locked, so this starts with {PERIOD.next}.</p>}
     </Card>
@@ -223,7 +279,7 @@ function StructureForm() {
   const [f, set] = useState({ basic: '', hra: '' })
   const m = useMistake()
   return (
-    <Pop title="Salary structure" text="The rest is special allowance. PF always counts at least half of pay." trigger={<Button>Change</Button>} onOpen={(o) => { if (o) { set({ basic: String(t.basic), hra: String(t.hra) }); m.clear() } }}>
+    <Pop title="Salary structure" text="The rest is special allowance. PF always counts at least half of pay." trigger={<Button className="onblue">Change</Button>} onOpen={(o) => { if (o) { set({ basic: String(t.basic), hra: String(t.hra) }); m.clear() } }}>
       {(close) => (
         <Form onSend={() => {
           const basic = Number(f.basic), hra = Number(f.hra)
@@ -268,12 +324,12 @@ function LeaveTypes() {
   const types = useStore((s) => s.leaveTypes)
   const icon = (t: LeaveType) => (/sick/i.test(t.name) ? Stethoscope : /earned/i.test(t.name) ? Umbrella : Palmtree)
   return (
-    <Card>
+    <Card className="pad">
       <CardHead icon={Palmtree} title="Leave types"><span className="right"><TypeForm trigger={<Button kind="dark" icon={Plus}>Add type</Button>} /></span></CardHead>
-      <div className="rows">
-        {types.map((t) => <TypeForm key={t.key} type={t} trigger={<Line icon={icon(t)} tone="green" title={t.name} text={`${count(t.days, 'day')} a year`} />} />)}
-        <div className="row" style={{ flexWrap: 'nowrap' }}><Chip icon={Minus} /><div className="grow"><b>Unpaid leave</b><p>Always available. Used when a balance runs out.</p></div></div>
+      <div className="settiles">
+        {types.map((t) => <TypeForm key={t.key} type={t} trigger={<Tile icon={icon(t)} name={t.name} big={String(t.days)} text="days a year" />} />)}
       </div>
+      <p className="soft" style={{ marginTop: 20 }}>Unpaid leave is always there too. It is used when a balance runs out.</p>
     </Card>
   )
 }
@@ -310,7 +366,7 @@ function Access() {
   const others = onPayroll(s).filter((p) => !s.access.some((a) => a.name === p.name))
   return (
     <Card>
-      <CardHead icon={Users} title="Full HR access">
+      <CardHead icon={ShieldCheck} title="Full HR access">
         <span className="right">
           <Pop title="Give full HR access" text="They will see everyone’s pay and personal details." trigger={<Button kind="dark" icon={Plus}>Add person</Button>} onOpen={(o) => { if (o) { setWho(''); m.clear() } }}>
             {(close) => (
