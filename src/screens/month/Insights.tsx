@@ -5,10 +5,10 @@ import { go } from '@/router'
 import { useStore } from '@/store'
 import { Button, Card, CardHead, Icon, PageHead } from '@/ui/kit'
 
-const GROUPS: { kind: InsightKind; name: string; icon: LucideIcon; tone: string }[] = [
-  { kind: 'act', name: 'Talk about these', icon: MessageCircle, tone: 'amber' },
-  { kind: 'good', name: 'Going well', icon: ThumbsUp, tone: 'green' },
-  { kind: 'watch', name: 'Good to know', icon: Eye, tone: 'blue' },
+const GROUPS: { kind: InsightKind; name: string; icon: LucideIcon }[] = [
+  { kind: 'act', name: 'Talk about these', icon: MessageCircle },
+  { kind: 'good', name: 'Going well', icon: ThumbsUp },
+  { kind: 'watch', name: 'Good to know', icon: Eye },
 ]
 
 const Line = ({ i }: { i: Insight }) => (
@@ -25,11 +25,13 @@ export function Insights() {
       <div><Button kind="white" icon={ArrowLeft} onClick={() => go('month', '', '', -1)}>Overview</Button></div>
       <PageHead title="Insights" text={`Worked out from your attendance, pay, leave and people in ${PERIOD.name}. Click one to see where it comes from.`} />
       <div className="insights">
-        {groups.map((g) => (
-          <Card key={g.kind}>
-            <CardHead icon={g.icon} title={g.name} />
-            <div className="rows">{g.list.map((i) => <Line key={i.key} i={i} />)}</div>
-          </Card>
+        {[groups.filter((g) => g.kind !== 'watch'), groups.filter((g) => g.kind === 'watch')].map((side, n) => side.length > 0 && (
+          <div key={n}>{side.map((g) => (
+            <Card key={g.kind}>
+              <CardHead icon={g.icon} title={g.name} />
+              <div className="rows">{g.list.map((i) => <Line key={i.key} i={i} />)}</div>
+            </Card>
+          ))}</div>
         ))}
       </div>
       {!found.length && <Card className="pad"><p className="empty">Nothing yet. Insights appear once there are people and some marked days.</p></Card>}
