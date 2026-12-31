@@ -24,7 +24,7 @@ Then open the address it prints and sign in, or choose "Look around with made-up
 - **Leave:** requests, balances and a report.
 - **Setup:** company details for payslips and returns, departments, branches, working hours, pay day, pay rules, leave types and who has HR access.
 - **Joining:** a new person chooses "Join your company" on the sign-in page, enters the company code and fills in their own details. HR reviews them under People, sets the pay and approves, or sends them back with a message.
-- **Employee's side:** leave, attendance, payslips with how each was worked out, and their own details. They can change their contact details and fill in what is missing. HR changes the rest.
+- **Employee's side:** one Home page with today's check-in, leave, attendance and pay. Each card opens its full version, down to how a payslip was worked out. Their own details are on a second page. They can change their contact details and fill in what is missing. HR changes the rest.
 - **Export:** people, attendance and salaries as CSV files.
 - **Create a company:** on the sign-in page. Whoever creates it is its HR manager, and can give others HR access in Setup.
 - **Logins:** HR signs in with an email, everyone else with their mobile. Adding a person shows a first password once, and they choose their own when they sign in. Changes by others appear within half a minute.

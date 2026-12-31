@@ -614,6 +614,26 @@ body:has(.paper-sheet) .sample { display: none; }
 .sample .btn:hover { background: var(--fill); }
 
 /* ---------- Smaller screens ---------- */
+/* The employee's Home: three cards, each opening its full version */
+.homecards .stat { padding: 20px 24px 24px; align-content: stretch; grid-template-rows: auto 1fr auto; text-align: left; }
+.homecards .cardhead > .icon:last-child { margin-left: auto; }
+.homecards .deep .key { align-self: center; }
+.homerings { display: flex; justify-content: space-around; align-items: center; gap: 8px; }
+.homerings > span { display: grid; justify-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
+.homerings b { color: var(--ink); }
+.minimonth { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; padding-bottom: 8px; }
+.minimonth i { height: 14px; border-radius: 5px; background: var(--fill); }
+.minimonth .P, .minimonth .WH, .minimonth .OD { background: var(--blue); }
+.minimonth .HD { background: linear-gradient(90deg, var(--blue) 50%, var(--fill) 50%); }
+.minimonth .A, .minimonth .UL, .minimonth .UH { background: var(--red); }
+.minimonth .L { background: var(--green); }
+.minimonth .WO, .minimonth .H, .minimonth .X { background: var(--fill-soft); }
+.minimonth .now { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--blue); }
+.drawer:has(.panel), .paper-sheet:has(.panel) { background: var(--pearl); }
+.panel { margin-top: 20px; }
+.panel h3 { margin-top: 0; }
+.panel .cols { grid-template-columns: minmax(0, 1fr); }
+
 @media (max-width: 1080px) {
   .sheetkey { padding-right: 24px; }
   .cols, .leavetop { grid-template-columns: minmax(0, 1fr); }

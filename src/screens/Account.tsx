@@ -73,7 +73,7 @@ export function SignIn() {
     if (!p && !isHr) return m.fail('id', 'No one has this ID or mobile number.')
     if (!password) return m.fail('password', 'Enter your password.')
     update((d) => { d.signedIn = true; d.viewer = isHr ? 'hr' : 'employee'; if (!isHr) d.me = p!.id })
-    go(isHr ? 'month' : 'my-leave')
+    go(isHr ? 'month' : 'my-home')
   }
   if (making === 'company') return <CreateCompany onBack={() => setMaking('')} />
   if (making === 'joining') return <Join onBack={() => setMaking('')} />

@@ -63,9 +63,9 @@ function SampleSwitch() {
   return (
     <div className="sample">
       <span className="soft">{sample ? 'Made-up data' : 'Test company'}</span>
-      <Button icon={other === 'hr' ? SquareUser : Smartphone} onClick={() => { if (other === 'employee' && !someone) return say('Add a person first'); update((s) => { s.viewer = other; s.signedIn = true }); go(other === 'hr' ? 'month' : 'my-leave', '', '', 1) }}>{other === 'hr' ? 'See as HR' : 'See as employee'}</Button>
+      <Button icon={other === 'hr' ? SquareUser : Smartphone} onClick={() => { if (other === 'employee' && !someone) return say('Add a person first'); update((s) => { s.viewer = other; s.signedIn = true }); go(other === 'hr' ? 'month' : 'my-home', '', '', 1) }}>{other === 'hr' ? 'See as HR' : 'See as employee'}</Button>
       {!import.meta.env.VITE_SAMPLE && <Button icon={LogIn} onClick={() => openMode('real')}>Sign in</Button>}
-      <Button icon={RotateCcw} aria-label="Start the sample again" onClick={() => { reset(); go(viewer === 'hr' ? 'month' : 'my-leave', '', '', -1); say('Sample started again') }} style={{ width: 40, padding: 0 }} />
+      <Button icon={RotateCcw} aria-label="Start the sample again" onClick={() => { reset(); go(viewer === 'hr' ? 'month' : 'my-home', '', '', -1); say('Sample started again') }} style={{ width: 40, padding: 0 }} />
     </div>
   )
 }
