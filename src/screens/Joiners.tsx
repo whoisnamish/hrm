@@ -32,11 +32,16 @@ export function JoinCode() {
   )
 }
 
+/** The ones HR has to answer come first. */
+export const joinersFirst = (list: Joiner[]) => [...list].sort((a, b) => Number(!!a.note) - Number(!!b.note))
+
+export const JoinerActions = ({ joiner: j, onIn }: { joiner: Joiner; onIn: (id: string) => void }) => (j.note ? <Remove joiner={j} /> : <Review joiner={j} onIn={onIn} />)
+
+/** On a phone, where the list has no room beside it. */
 export function JoinersCard() {
   const joiners = useStore((s) => s.joiners)
   if (!joiners.length) return null
-  // The ones HR has to answer come first.
-  const list = [...joiners].sort((a, b) => Number(!!a.note) - Number(!!b.note))
+  const list = joinersFirst(joiners)
   return (
     <Card>
       <CardHead icon={Hourglass} title="Waiting to join" />
@@ -59,15 +64,15 @@ const Remove = ({ joiner: j, done }: { joiner: Joiner; done?: () => void }) => (
   </Pop>
 )
 
-function Review({ joiner: j }: { joiner: Joiner }) {
+function Review({ joiner: j, onIn }: { joiner: Joiner; onIn?: (id: string) => void }) {
   return (
     <Drawer title={j.name} text={`Sent on ${dayMonth(j.sent)}`} face={j.name} trigger={<Button kind="dark">Review</Button>}>
-      {(close) => <ReviewForm joiner={j} close={close} />}
+      {(close) => <ReviewForm joiner={j} close={close} onIn={onIn} />}
     </Drawer>
   )
 }
 
-function ReviewForm({ joiner: j, close }: { joiner: Joiner; close: () => void }) {
+function ReviewForm({ joiner: j, close, onIn }: { joiner: Joiner; close: () => void; onIn?: (id: string) => void }) {
   const s = useStore()
   const [f, set] = useState({ department: j.department, role: j.role, branch: s.branches[0]!.name, since: j.since, pay: '' })
   const m = useMistake()
@@ -81,6 +86,7 @@ function ReviewForm({ joiner: j, close }: { joiner: Joiner; close: () => void })
     if (problem) return m.fail('problem', problem)
     const id = approveJoiner(j.id, { ...f, pay })
     close()
+    onIn?.(id)
     say(`${first(j.name)} is in, as ${id}`)
   }
   return (

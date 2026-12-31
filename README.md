@@ -19,7 +19,7 @@ Then open the address it prints. "See as employee" at the bottom right shows the
 
 - **Attendance:** a register filled in by hand, one square for each person and day. Correcting an older day needs a reason. Payroll opens once the month is locked.
 - **Payroll:** each salary split into basic, HRA and special allowance, with deductions. Payslips, a bank file and a PF and ESI file.
-- **People:** cards, with checks for wrong or repeated mobile, PAN, Aadhaar and UAN numbers. Education, previous work, joining and leaving.
+- **People:** a list with each person's profile beside it, and checks for wrong or repeated mobile, PAN, Aadhaar and UAN numbers. Education, previous work, joining and leaving.
 - **Leave:** requests, balances and a report.
 - **Joining:** a new person signs out, chooses "Join your company", enters the company code and fills in their own details. HR reviews them under People, sets the pay and approves, or sends them back with a message.
 - **Employee's side:** leave, attendance, payslips with how each was worked out, and their own details. They can change their contact details and fill in what is missing. HR changes the rest.
