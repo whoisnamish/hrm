@@ -15,7 +15,7 @@ import { Avatar, Button, Card, Field, Form, Icon, PageHead, Pan, Pop, say, Tabs,
 export const STATUS: Record<DayStatus, string> = {
   P: 'Present', HD: 'Half-day', A: 'Absent', WH: 'Work from home', OD: 'On duty', L: 'Leave', UL: 'Unpaid leave', UH: 'Leave, half unpaid', WO: 'Weekly off', H: 'Holiday', Q: 'Not marked', X: 'Before joining or after leaving',
 }
-const LETTER: Record<DayStatus, string> = { P: '', HD: '½', A: 'A', WH: 'W', OD: 'D', L: 'L', UL: 'U', UH: 'U', WO: '–', H: 'H', Q: '', X: '' }
+export const LETTER: Record<DayStatus, string> = { P: '', HD: '½', A: 'A', WH: 'W', OD: 'D', L: 'L', UL: 'U', UH: 'U', WO: '–', H: 'H', Q: '', X: '' }
 const EDITABLE: DayStatus[] = ['P', 'HD', 'A', 'WH', 'OD']
 const DAYS = monthDays(PERIOD.key)
 const VIEWS = [{ key: 'register', name: 'Register' }, { key: 'today', name: 'Check-in today' }]

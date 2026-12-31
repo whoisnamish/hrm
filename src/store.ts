@@ -2,13 +2,14 @@ import { produce } from 'immer'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import {
-  DEFAULT_RULES, DEFAULT_STRUCTURE, DEPARTMENTS, DESIGNATIONS, EMPLOYEE_ID, HR_ID, HR_NAME, OWNER_NAME, PERIOD, TODAY,
-  seedAttendance, seedBalances, seedBranches, seedExtras, seedHistory, seedLeaveTypes, seedPeople, seedRequests,
+  DEFAULT_RULES, DEFAULT_STRUCTURE, DEPARTMENTS, DESIGNATIONS, EMPLOYEE_ID, HR_ID, HR_NAME, JOIN_CODE, OWNER_NAME, PERIOD, TODAY,
+  seedAttendance, seedBalances, seedBranches, seedExtras, seedHistory, seedJoiners, seedLeaveTypes, seedPeople, seedRequests,
 } from '@/data/seed'
 import { dayMonth, dayOf, isOff, leaveSize, monthDays, spanText, workingDays } from '@/lib/dates'
+import { checkDetails, NO_UAN } from '@/lib/checks'
 import { normalise, rupees } from '@/lib/format'
 import { calculatePay } from '@/payroll/engine'
-import type { Branch, DayStatus, Details, Education, Extra, LeaveRequest, Mark, PayResult, PayRules, Person, SalaryStructure, Work } from '@/types'
+import type { Branch, DayStatus, Details, Education, Extra, Joiner, LeaveRequest, Mark, PayResult, PayRules, Person, SalaryStructure, Work } from '@/types'
 
 export type FileKind = 'bank' | 'slips' | 'pf'
 export type RuleKind = 'pf' | 'esi' | 'pt'
@@ -19,6 +20,8 @@ interface PlannedRule { rate: number; limit: number; from: string }
 const seed = () => ({
   signedIn: true,
   viewer: 'hr' as 'hr' | 'employee',
+  /** Who the employee side belongs to: an employee ID, or a joiner's until HR approves them. */
+  me: EMPLOYEE_ID,
   /** The made-up company. Only it has earlier months to look at. */
   sample: true,
   /** The HR manager using the app. The ID is empty until they add their own record. */
@@ -38,6 +41,9 @@ const seed = () => ({
   otherPayments: [] as OtherPayment[],
   // People and leave
   people: seedPeople(),
+  /** Lets new people join. HR can change it at any time, and the old one stops working. */
+  joinCode: JOIN_CODE,
+  joiners: seedJoiners(),
   history: seedHistory(),
   requests: seedRequests(),
   balances: seedBalances(),
@@ -53,12 +59,26 @@ const seed = () => ({
 })
 export type State = ReturnType<typeof seed>
 
-export const useStore = create<State>()(persist(() => seed(), { name: 'hrm-sample', version: 2, migrate: () => seed() }))
+/** Version 3 only added to version 2, so what people tried out stays. */
+export const migrate = (old: unknown, version: number): State => {
+  const was = old as State
+  if (version !== 2) return seed()
+  return was.sample ? { ...seed(), ...was } : { ...seed(), ...was, me: '', joiners: [], joinCode: makeCode(was.company.name) }
+}
+/** The company's initials and four random digits, such as KW3321. */
+export function makeCode(company: string, old = ''): string {
+  const words = company.toUpperCase().replace(/[^A-Z ]/g, '').split(' ').filter(Boolean)
+  const letters = ((words[1] ? words[0]![0]! + words[1][0]! : words[0]) ?? '').slice(0, 2).padEnd(2, 'X')
+  const code = letters + (1000 + (crypto.getRandomValues(new Uint32Array(1))[0]! % 9000))
+  return code === old ? makeCode(company, old) : code
+}
+
+export const useStore = create<State>()(persist(() => seed(), { name: 'hrm-sample', version: 3, migrate }))
 
 const change = (fn: (s: State) => void) => useStore.setState((s) => produce(s, fn))
 const person = (s: State, id: string) => s.people.find((p) => p.id === id)!
 const log = (s: State, id: string, title: string, remark: string) =>
-  s.history.unshift({ id: s.nextId++, person: id, title, remark, when: TODAY, by: s.hr.name })
+  s.history.unshift({ id: s.nextId++, person: id, title, remark, when: TODAY, by: (s.viewer === 'employee' && employee(s)?.name) || s.hr.name })
 
 // ---- Reading
 
@@ -74,8 +94,8 @@ const worksOn = (p: Person, date: string) => date >= p.since && !(p.lastDay && d
 /** People on this month's payroll: anyone who worked for at least a day of it. */
 export const onPayroll = (s: State) => s.people.filter((p) => p.since <= MONTH_END && !(p.lastDay && p.lastDay < MONTH_START))
 export const peopleIn = (s: State, days: string[]) => s.people.filter((p) => p.since <= days.at(-1)! && !(p.lastDay && p.lastDay < days[0]!))
-/** The person shown by "See as employee". */
-export const employee = (s: State) => s.people.find((p) => s.sample && p.id === EMPLOYEE_ID) ?? s.people.find((p) => p.id !== s.hr.id)
+/** The person signed in on the employee side. */
+export const employee = (s: State) => s.people.find((p) => p.id === s.me) ?? s.people.find((p) => s.sample && p.id === EMPLOYEE_ID) ?? s.people.find((p) => p.id !== s.hr.id)
 export const ownerName = (s: State) => s.access.find((a) => a.name !== s.hr.name)?.name ?? 'another person with HR access'
 export const findPerson = (s: State, id: string) => person(s, id)
 export const branchOf = (s: State, p: Person): Branch => s.branches.find((b) => b.name === p.branch) ?? s.branches[0]!
@@ -319,6 +339,14 @@ export const saveDetails = (id: string, d: Details) =>
     if (changed.length) log(s, id, 'Corrected ' + changed.map((k) => DETAIL_NAMES[k]).join(', '), 'Details only. Pay not changed.')
   })
 
+/** Employees keep their own contact details, and fill in what is missing. HR changes the rest, because pay depends on it. */
+export const mayChange = (p: Person, k: keyof Details) =>
+  k === 'mobile' || k === 'email' || !p.details[k] || p.details[k] === NO_UAN || (k === 'ifsc' && !p.details.account)
+export const saveMine = (id: string, d: Details) => {
+  const p = person(useStore.getState(), id)
+  saveDetails(id, Object.fromEntries((Object.keys(p.details) as (keyof Details)[]).map((k) => [k, mayChange(p, k) ? d[k] : p.details[k]])) as unknown as Details)
+}
+
 export type Change =
   | { kind: 'raise'; pay: number }
   | { kind: 'promotion'; role: string; pay?: number }
@@ -374,24 +402,62 @@ export const resetLogin = (id: string) => change((s) => log(s, id, 'Login reset'
 
 export type NewPerson = { name: string; role: string; department: string; branch?: string; pay: number; since: string; dob: string; mobile: string; pan: string; aadhaar: string }
 export const addPeople = (list: NewPerson[], from: string) => {
-  const ids: string[] = []
+  let ids: string[] = []
   change((s) => {
-    for (const n of list) {
-      const id = 'EMP' + String(s.people.length + 1).padStart(3, '0')
-      ids.push(id)
-      s.people.push({
-        id, name: n.name, role: n.role, department: n.department, pay: n.pay, since: n.since, branch: n.branch ?? s.branches[0]!.name,
-        details: { dob: n.dob, mobile: n.mobile, email: '', pan: n.pan, aadhaar: n.aadhaar, uan: '', account: '', ifsc: '' },
-        education: [], work: [],
-      })
-      s.balances[id] = {}
-      s.attendance[id] = {}
-      // The HR manager's own record, once they add it.
-      if (!s.hr.id && normalise(n.name) === normalise(s.hr.name)) s.hr.id = id
-      log(s, id, `Joined at ${rupees(n.pay)} a month`, from)
-    }
+    ids = list.map((n) => add(s, n, from))
+    // The HR manager's own record, once they add it.
+    list.forEach((n, i) => { if (!s.hr.id && normalise(n.name) === normalise(s.hr.name)) s.hr.id = ids[i]! })
   })
   return ids
+}
+function add(s: State, n: NewPerson, from: string, more: Partial<Details> = {}): string {
+  const id = 'EMP' + String(s.people.length + 1).padStart(3, '0')
+  s.people.push({
+    id, name: n.name, role: n.role, department: n.department, pay: n.pay, since: n.since, branch: n.branch ?? s.branches[0]!.name,
+    details: { dob: n.dob, mobile: n.mobile, email: '', pan: n.pan, aadhaar: n.aadhaar, uan: '', account: '', ifsc: '', ...more },
+    education: [], work: [],
+  })
+  s.balances[id] = {}
+  s.attendance[id] = {}
+  log(s, id, `Joined at ${rupees(n.pay)} a month`, from)
+  return id
+}
+
+// ---- Joining with the company code
+
+/** Everyone whose numbers a new person's must differ from. */
+export const known = (s: State, self?: string) => [...s.people, ...s.joiners].filter((p) => p.id !== self)
+export const joiner = (s: State) => s.joiners.find((j) => j.id === s.me)
+export const joinersForHr = (s: State) => s.joiners.filter((j) => !j.note)
+export const newCode = () => change((s) => void (s.joinCode = makeCode(s.company.name, s.joinCode)))
+
+export type JoinForm = Pick<Joiner, 'name' | 'role' | 'department' | 'since' | 'details'>
+/** Sends someone's details to HR, or sends them again after a fix. They then see the waiting screen. */
+export const sendJoin = (f: JoinForm, id?: string) =>
+  change((s) => {
+    const j = { ...f, id: id ?? 'NEW' + s.nextId++, sent: TODAY }
+    const at = s.joiners.findIndex((x) => x.id === id)
+    if (at >= 0) s.joiners[at] = j
+    else s.joiners.push(j)
+    Object.assign(s, { me: j.id, viewer: 'employee', signedIn: true })
+  })
+export const sendBack = (id: string, note: string) => change((s) => { const j = s.joiners.find((x) => x.id === id); if (j) j.note = note })
+export const removeJoiner = (id: string) => change((s) => void (s.joiners = s.joiners.filter((j) => j.id !== id)))
+
+export type Terms = Pick<Person, 'role' | 'department' | 'branch' | 'since' | 'pay'>
+/** Someone may have been added since they sent it, so the numbers are checked again. */
+export const joinProblem = (s: State, j: Joiner, since: string) => checkDetails(j.details, s.people, TODAY, since)?.text ?? ''
+/** Gives them an employee ID and pay. Without this they have no access to anything. */
+export const approveJoiner = (id: string, t: Terms) => {
+  let given = ''
+  change((s) => {
+    const j = s.joiners.find((x) => x.id === id)
+    if (!j || j.note || joinProblem(s, j, t.since)) return
+    given = add(s, { ...t, name: j.name, dob: j.details.dob, mobile: j.details.mobile, pan: j.details.pan, aadhaar: j.details.aadhaar }, 'Joined with the company code.', j.details)
+    s.joiners = s.joiners.filter((x) => x.id !== id)
+    if (s.me === id) s.me = given
+  })
+  return given
 }
 
 type Lists = { education: Education; work: Work }
@@ -419,7 +485,7 @@ export interface NewCompany { name: string; hr: string; mobile: string; city: st
 /** Starts an empty company in place of the sample. */
 export const createCompany = (c: NewCompany) =>
   useStore.setState({
-    ...seed(), sample: false, viewer: 'hr', hr: { id: '', name: c.hr, mobile: c.mobile },
+    ...seed(), sample: false, viewer: 'hr', me: '', joiners: [], joinCode: makeCode(c.name), hr: { id: '', name: c.hr, mobile: c.mobile },
     attendance: {}, extras: [], people: [], history: [], requests: [], balances: {},
     company: { name: c.name, departments: c.departments, designations: c.designations },
     branches: [{ name: 'Main office', city: c.city, state: c.state, weeklyOff: c.weeklyOff, holidays: [

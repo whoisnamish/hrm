@@ -165,3 +165,55 @@ it('finds leave that is already on the same days', () => {
   expect(store.clashes(now(), { person: person('Karan').id, from: '2027-01-13', to: '2027-01-14' })).toBe(true)
   expect(store.clashes(now(), { person: person('Karan').id, from: '2027-01-14', to: '2027-01-15' })).toBe(false)
 })
+
+const terms = { role: 'Technician', department: 'Operations', branch: 'Main office', since: '2027-01-04', pay: 24000 }
+it('brings a new person in only after HR approves, with the details they typed', () => {
+  const before = now().people.length
+  const isha = now().joiners[0]!
+  store.sendJoin({ ...isha, name: 'Dev Patil', details: { ...isha.details, mobile: '9820030002', pan: 'DEVPP4414L', aadhaar: '999990501894', account: '501000124002' } })
+  expect(store.joiner(now())!.name).toBe('Dev Patil')
+  expect(now().people.length).toBe(before)
+  const id = store.approveJoiner(now().me, terms)
+  expect(store.employee(now())).toMatchObject({ id, name: 'Dev Patil', role: 'Technician', pay: 24000, details: { account: '501000124002' } })
+  expect(store.joinersForHr(now()).map((j) => j.name)).toEqual(['Isha Kapoor'])
+})
+
+it('sends details back for a fix, and won’t approve them until they come again', () => {
+  const j = now().joiners[0]!
+  store.sendBack(j.id, 'Check your PAN')
+  expect(store.approveJoiner(j.id, terms)).toBe('')
+  store.sendJoin({ ...j }, j.id)
+  expect(now().joiners).toHaveLength(1)
+  expect(now().joiners[0]!.note).toBeUndefined()
+  expect(store.approveJoiner(j.id, terms)).toMatch(/^EMP/)
+})
+
+it('won’t approve someone whose PAN was given to another person meanwhile', () => {
+  const j = now().joiners[0]!
+  store.update((s) => { s.people[3]!.details.pan = j.details.pan })
+  expect(store.joinProblem(now(), j, j.since)).toMatch(/Arjun/)
+  expect(store.approveJoiner(j.id, terms)).toBe('')
+})
+
+it('makes a different code each time', () => {
+  const old = now().joinCode
+  store.newCode()
+  expect(now().joinCode).toMatch(/^KW\d{4}$/)
+  expect(now().joinCode).not.toBe(old)
+  expect(store.makeCode('अ')).toMatch(/^XX\d{4}$/)
+})
+
+it('lets an employee change contact details and fill gaps, but not their PAN or a saved account', () => {
+  const p = store.employee(now())!
+  store.saveMine(p.id, { ...p.details, mobile: '9820099999', pan: 'AAAPA1111A', account: '999999999' })
+  expect(person('Priya').details).toEqual({ ...p.details, mobile: '9820099999' })
+  const sana = person('Sana')
+  store.saveMine(sana.id, { ...sana.details, account: '501000129999', ifsc: 'HDFC0001234' })
+  expect(person('Sana').details.account).toBe('501000129999')
+})
+
+it('keeps what people tried out before joining existed', () => {
+  const { joiners: _j, joinCode: _c, me: _m, ...old } = now()
+  expect(store.migrate({ ...old, company: { ...old.company, name: 'Mine' } }, 2)).toMatchObject({ company: { name: 'Mine' }, joinCode: 'KW3321' })
+  expect(store.migrate({ ...old, sample: false, company: { ...old.company, name: 'Mine' } }, 2)).toMatchObject({ joiners: [], joinCode: expect.stringMatching(/^MI\d{4}$/) })
+})

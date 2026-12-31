@@ -7,13 +7,13 @@ import type { PayResult, Person } from '@/types'
 import { Drawer, Icon, Pair } from './kit'
 
 /** How one salary was worked out, from days to net pay. */
-export function Working({ trigger, person, pay }: { trigger: ReactNode; person: Person; pay: PayResult }) {
+export function Working({ trigger, person, pay, month = PERIOD.name }: { month?: string; trigger: ReactNode; person: Person; pay: PayResult }) {
   const lines = payLines(pay)
   const { raise, daysInMonth: n } = pay
   return (
     <Drawer trigger={trigger} title={person.name} text={`${person.id}, ${person.role}`} face={person.name}>
       <div className="card deep pad" style={{ marginTop: 20 }}>
-        <p className="soft small">Net pay for {PERIOD.name}</p>
+        <p className="soft small">Net pay for {month}</p>
         <p className="key" style={{ marginTop: 6 }}>{rupees(pay.net)}</p>
         <p className="soft small" style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
           {rupees(pay.wages + pay.reimbursement)} earned <Icon of={ArrowRight} /> {rupees(pay.deductions)} taken off

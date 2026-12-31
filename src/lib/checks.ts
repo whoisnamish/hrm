@@ -54,13 +54,14 @@ function shape(kind: Unique, v: string): string {
   }
 }
 
-/** Checks the shape, then that nobody else has it. */
-export function checkUnique(kind: Unique, value: string, people: Person[], self?: string): string {
+type Known = Pick<Person, 'id' | 'name' | 'details'>
+/** Checks the shape, then that nobody else has it. Only HR is told who does: `quiet` leaves the name out. */
+export function checkUnique(kind: Unique, value: string, people: Known[], self?: string, quiet = false): string {
   const v = normalise(value)
   const bad = shape(kind, v)
   if (bad) return bad
   const other = people.find((p) => p.id !== self && normalise(p.details[kind]) === v)
-  return other ? `This ${NAMES[kind]} belongs to ${other.name}, ${other.id}.` : ''
+  return other && quiet ? `This ${NAMES[kind]} is already used here. Check it, or ask HR.` : other ? `This ${NAMES[kind]} belongs to ${other.name}, ${other.id}.` : ''
 }
 
 export const checkName = (v: string) =>
@@ -82,16 +83,17 @@ export const youngNote = (dob: string, joining: string) =>
  * Checks a whole set of details. Only what changed is checked, so an old mistake in one box
  * never stops a correction in another.
  */
-export function checkDetails(d: Details, people: Person[], today: string, joining: string, before?: Details, self?: string): { field: keyof Details; text: string } | null {
+export function checkDetails(d: Details, people: Known[], today: string, joining: string, before?: Details, self?: string, quiet = false): { field: keyof Details; text: string } | null {
   const changed = (k: keyof Details) => !before || normalise(before[k]) !== normalise(d[k])
+  const unique = (k: Unique) => checkUnique(k, d[k], people, self, quiet)
   const tests: [keyof Details, () => string][] = [
-    ['mobile', () => checkUnique('mobile', d.mobile, people, self)],
+    ['mobile', () => unique('mobile')],
     ['email', () => checkEmail(d.email)],
     ['dob', () => checkDob(d.dob, joining, today)],
-    ['pan', () => checkUnique('pan', d.pan, people, self)],
-    ['aadhaar', () => checkUnique('aadhaar', d.aadhaar, people, self)],
-    ['uan', () => (!d.uan || d.uan === NO_UAN ? '' : checkUnique('uan', d.uan, people, self))],
-    ['account', () => (!d.account && !d.ifsc ? '' : checkUnique('account', d.account, people, self))],
+    ['pan', () => unique('pan')],
+    ['aadhaar', () => unique('aadhaar')],
+    ['uan', () => (!d.uan || d.uan === NO_UAN ? '' : unique('uan'))],
+    ['account', () => (!d.account && !d.ifsc ? '' : unique('account'))],
     ['ifsc', () => (!d.account && !d.ifsc ? '' : checkIfsc(d.ifsc))],
   ]
   for (const [field, test] of tests) {
