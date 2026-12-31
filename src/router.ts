@@ -41,4 +41,10 @@ export function go(place: Place, part = '', extra = '', direction?: number) {
   move(route, direction)
   scrollTo({ top: 0 })
 }
+/** Changes the address without a new step for Back, such as picking another person in the list. */
+export function swap(place: Place, part = '') {
+  const route = { place, part, extra: '' }
+  try { history.replaceState(null, '', text(route)) } catch { /* stay on the same address */ }
+  move(route)
+}
 if (typeof window !== 'undefined') window.addEventListener('popstate', () => move(start()))

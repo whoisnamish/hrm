@@ -8,7 +8,7 @@ import { AccountMenu } from './Account'
 export interface NavItem { place: Place; name: string; icon: LucideIcon; badge?: number; badgeText?: string }
 
 /** The menu, the account button and the sliding page. HR and employees share it. */
-export function Frame({ nav, place, id, name, note, top, children }: { nav: NavItem[]; place: Place; id: string; name: string; note: string; top?: ReactNode; children: ReactNode }) {
+export function Frame({ nav, place, id, name, note, top, fill, children }: { nav: NavItem[]; place: Place; id: string; name: string; note: string; top?: ReactNode; /** The screen fills the window and scrolls inside itself. */ fill?: boolean; children: ReactNode }) {
   const company = useStore((s) => s.company.name)
   const direction = useRoute((r) => r.direction)
   const main = useRef<HTMLElement>(null)
@@ -35,7 +35,7 @@ export function Frame({ nav, place, id, name, note, top, children }: { nav: NavI
         </nav>
       </aside>
       <main className="page" ref={main}>
-        <div className="wrap">
+        <div className={fill ? 'wrap fill' : 'wrap'}>
           <div className="top">{top}<span className="right"><AccountMenu name={name} note={note} /></span></div>
           <div className="stage"><Pan id={id} direction={direction}>{children}</Pan></div>
         </div>
