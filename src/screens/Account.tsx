@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, KeyRound, LogOut, Plus } from 'lucide-react'
+import { ArrowLeft, Building2, Check, KeyRound, LogOut, Plus, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { Dialog } from 'radix-ui'
 import { COMMON_DEPARTMENTS, COMMON_DESIGNATIONS, STATES } from '@/data/seed'
@@ -6,8 +6,9 @@ import { checkName, clean } from '@/lib/checks'
 import { WEEKDAYS } from '@/lib/dates'
 import { normalise } from '@/lib/format'
 import { go } from '@/router'
-import { createCompany, employee, update, useStore } from '@/store'
+import { createCompany, employee, joiner, update, useStore } from '@/store'
 import { Avatar, Button, Card, Field, Form, Icon, Menu, MenuItem, say, Select, useMistake, type Mistake } from '@/ui/kit'
+import { Join } from './Join'
 
 export function AccountMenu({ name, note }: { name: string; note: string }) {
   const [password, setPassword] = useState(false)
@@ -52,21 +53,21 @@ function PasswordForm({ onDone, onCancel }: { onDone: () => void; onCancel: () =
 /** Not real security yet: the sample accepts any password. Real sign-in comes with the server. */
 export function SignIn() {
   const s = useStore()
-  const [id, setId] = useState(s.viewer === 'employee' ? (employee(s)?.id ?? '') : s.hr.id || s.hr.mobile)
-  const [making, setMaking] = useState(false)
+  const [id, setId] = useState(s.viewer === 'employee' ? (joiner(s)?.details.mobile ?? employee(s)?.id ?? '') : s.hr.id || s.hr.mobile)
+  const [making, setMaking] = useState<'' | 'company' | 'joining'>('')
   const [password, setPassword] = useState('')
   const m = useMistake()
   const send = () => {
     const who = id.replace(/\s/g, '').toUpperCase()
-    const me = employee(s)
-    const p = s.people.find((x) => x.id === who || normalise(x.details.mobile) === who)
+    const p = [...s.people, ...s.joiners].find((x) => x.id === who || normalise(x.details.mobile) === who)
     const isHr = !!who && (who === s.hr.id || who === s.hr.mobile || (!!p && p.id === s.hr.id))
     if (!p && !isHr) return m.fail('id', 'No one has this ID or mobile number.')
     if (!password) return m.fail('password', 'Enter your password.')
-    if (!isHr && p!.id !== me?.id) return m.fail('id', `For now, only HR${me ? ` and ${me.id}` : ''} can sign in.`)
-    update((d) => { d.signedIn = true; d.viewer = isHr ? 'hr' : 'employee' })
+    update((d) => { d.signedIn = true; d.viewer = isHr ? 'hr' : 'employee'; if (!isHr) d.me = p!.id })
+    go(isHr ? 'month' : 'my-leave')
   }
-  if (making) return <CreateCompany onBack={() => setMaking(false)} />
+  if (making === 'company') return <CreateCompany onBack={() => setMaking('')} />
+  if (making === 'joining') return <Join onBack={() => setMaking('')} />
   return (
     <main className="sign">
       <Card style={{ borderRadius: 32, width: 'min(408px, 100%)' }}>
@@ -78,7 +79,11 @@ export function SignIn() {
             <Field label="Password" name="password" type="password" value={password} onChange={setPassword} autoComplete="current-password" mistake={m.mistake} hint="Any password works in this sample." />
             <Button kind="main" type="submit" wide style={{ margin: '24px 0 16px' }}>Sign in</Button>
             <p className="soft small">Forgot it? Ask HR to reset your login.</p>
-            <Button wide style={{ marginTop: 20 }} onClick={() => setMaking(true)}>Create a company</Button>
+            <h3 style={{ marginTop: 28 }}>New here?</h3>
+            <div className="stack" style={{ gap: 8, marginTop: 12 }}>
+              <Button wide icon={UserPlus} onClick={() => setMaking('joining')}>Join your company</Button>
+              <Button wide icon={Building2} onClick={() => setMaking('company')}>Create a company</Button>
+            </div>
           </div>
         </Form>
       </Card>

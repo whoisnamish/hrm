@@ -224,8 +224,7 @@ button.row:focus-visible { outline-offset: -4px; border-radius: 16px; }
 .tip[data-state='delayed-open'] { animation: grow 0.15s var(--out); }
 .toast { position: fixed; z-index: 90; left: 50%; bottom: 84px; translate: -50% 0; display: flex; align-items: center; gap: 8px; background: var(--black); color: #fff; height: 44px; padding: 0 20px 0 14px; border-radius: 22px; font-weight: 500; box-shadow: var(--shadow-up); white-space: nowrap; pointer-events: none; }
 .toast .icon { color: #7fd6a4; stroke-width: 2.25; }
-.desk ~ .toast { bottom: 172px; }
-.desk:has(.paper-sheet) ~ .sample { display: none; }
+body:has(.paper-sheet) .sample { display: none; }
 .statuses { display: grid; grid-template-columns: 1fr 1fr; margin: 12px -8px 0; }
 .statuses .option { padding: 8px; gap: 8px; font-size: 14px; }
 .reveal { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.25s var(--move); }
@@ -408,25 +407,46 @@ button.row:focus-visible { outline-offset: -4px; border-radius: 16px; }
 .sign form { width: 100%; }
 .sign h1 { margin-top: 24px; }
 
-/* ---------- The employee's phone ---------- */
-.desk { min-height: 100dvh; display: grid; place-items: center; padding: 24px 24px 88px; background: var(--iris), var(--pearl); }
-.phone { position: relative; width: 392px; height: min(820px, calc(100dvh - 112px)); border-radius: 48px; background: var(--pearl); overflow: hidden; box-shadow: 0 0 0 10px #1c1c1e, 0 0 0 11px #4a4a4f, 0 40px 80px -24px #1c1c1e66; transform: translateZ(0); }
-.screen { position: absolute; inset: 0; overflow: auto; padding: 20px 20px 112px; }
-.screen::before { content: ''; position: absolute; inset: 0 0 auto; height: 260px; background: var(--iris); z-index: -1; mask: linear-gradient(#000 30%, #0000); -webkit-mask: linear-gradient(#000 30%, #0000); }
-.screen .row { padding: 12px 20px; gap: 12px; }
-.phonetabs { position: absolute; left: 50%; bottom: 20px; translate: -50% 0; z-index: 5; background: #ffffffe6; backdrop-filter: blur(16px); box-shadow: var(--shadow-up), 0 0 0 1px var(--line-soft); }
-.phonetabs button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 120px; height: 48px; }
-.phonetabs button[aria-pressed='true'] { color: #fff; }
-.phonetabs .knob { background: var(--pill); }
-.balances { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 20px 8px; }
+/* ---------- The employee's side ---------- */
+.balances { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 16px 8px; padding: 20px 8px; }
 .balances > div { display: grid; justify-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
 .balances b { font-size: 22px; color: var(--ink); }
-.paper-sheet { position: absolute; z-index: 45; left: 0; right: 0; bottom: 0; max-height: 94%; background: #fff; border-radius: 28px 28px 0 0; box-shadow: 0 -12px 40px #1c1c1e26; display: flex; flex-direction: column; }
+.paper-sheet { position: fixed; z-index: 45; left: 0; right: 0; bottom: 0; max-height: 94%; background: #fff; border-radius: 28px 28px 0 0; box-shadow: 0 -12px 40px #1c1c1e26; display: flex; flex-direction: column; }
 .paper-sheet::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 200px; background: #fff; }
 .paper-sheet .body { overflow: auto; padding: 0 20px 24px; }
 .grab { height: 32px; display: grid; place-items: center; touch-action: none; cursor: grab; flex: none; }
 .grab i { width: 40px; height: 5px; border-radius: 3px; background: #cfcdc6; }
-.phone .veil { position: absolute; }
+
+.mydays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; padding: 4px 24px 24px; }
+.mydays > span { text-align: center; font-size: 13px; color: var(--soft); padding-bottom: 4px; }
+.myday { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 60px; border-radius: 14px; font-weight: 500; font-variant-numeric: tabular-nums; background: var(--fill-soft); }
+.myday small { display: grid; place-items: center; height: 16px; font-size: 13px; line-height: 16px; font-weight: 600; }
+.myday .icon { width: 14px; height: 14px; stroke-width: 2.5; }
+.myday.P { background: #f1f5fe; color: var(--blue-ink); }
+.myday.WH, .myday.OD { background: var(--blue-tint); color: var(--blue-ink); }
+.myday.HD { background: var(--amber-tint); color: var(--amber); }
+.myday.A, .myday.UL, .myday.UH { background: var(--red-tint); color: var(--red); }
+.myday.L { background: var(--green-tint); color: var(--green); }
+.myday.WO, .myday.H, .myday.X { background: none; color: #77767b; font-weight: 400; }
+.myday.now { box-shadow: inset 0 0 0 1.5px var(--blue); }
+.monthhead { justify-content: space-between; }
+.opens { display: flex; align-items: center; gap: 12px; min-height: 44px; border-radius: 14px; }
+
+/* ---------- Joining ---------- */
+.signcard { border-radius: 32px; overflow: hidden; }
+.signpad { padding: 28px 36px 36px; }
+.stephead { display: flex; align-items: center; gap: 16px; }
+.sign h1 + p { margin-top: 6px; }
+.steps { flex: 1; display: grid; grid-auto-flow: column; gap: 6px; }
+.steps i { height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; }
+.steps i::after { content: ''; display: block; height: 100%; border-radius: 3px; background: var(--blue); transform: scaleX(0); transform-origin: 0 0; transition: transform 0.25s var(--move); }
+.steps i.on::after { transform: none; }
+.chip.big { width: 56px; height: 56px; }
+.todo { margin-top: 24px; display: grid; gap: 20px; }
+.todo li { display: flex; gap: 16px; }
+.todo p { color: var(--soft); font-size: 14px; line-height: 20px; }
+.codecard { padding: 20px; margin-top: 20px; border-radius: 20px; }
+.codecard .password { background: #ffffffb3; letter-spacing: 0.06em; animation: rise 0.2s var(--out); }
 
 /* ---------- Sample-data switch ---------- */
 .sample { position: fixed; z-index: 30; bottom: 16px; right: 16px; display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 16px; border-radius: 24px; background: #ffffffe6; backdrop-filter: blur(12px); box-shadow: var(--shadow-up), 0 0 0 1px var(--line-soft); font-size: 13px; }
@@ -483,10 +503,11 @@ button.row:focus-visible { outline-offset: -4px; border-radius: 16px; }
   .profile { flex-direction: column; align-items: flex-start; gap: 16px; padding: 24px 20px; }
   .toast { bottom: 140px; }
   .sample { bottom: calc(76px + env(safe-area-inset-bottom)); right: 12px; }
-  .desk { padding: 0; display: block; }
-  .phone { width: 100%; height: 100dvh; border-radius: 0; box-shadow: none; }
-  .desk ~ .sample, .sign ~ .sample { bottom: auto; top: 12px; right: 72px; }
-  .phonetabs { bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .sign ~ .sample { bottom: 12px; }
+  .sign { padding: 16px 16px 76px; }
+  .signpad { padding: 24px 20px; }
+  .row.nowrap { flex-wrap: nowrap; }
+  .mydays { gap: 4px; padding: 4px 16px 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }

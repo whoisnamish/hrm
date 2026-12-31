@@ -1,6 +1,6 @@
 /** A made-up company. No real person, number or bank account appears here. */
 import { isOff, addDays } from '@/lib/dates'
-import type { Branch, DayStatus, Extra, HistoryEntry, LeaveRequest, LeaveType, Mark, PayRules, Person, SalaryStructure } from '@/types'
+import type { Branch, DayStatus, Extra, HistoryEntry, Joiner, LeaveRequest, LeaveType, Mark, PayRules, Person, SalaryStructure } from '@/types'
 
 /** The month being paid, and the day the sample is set on. */
 export const PERIOD = { key: '2026-12', name: 'December', label: 'December 2026', previous: 'November', next: 'January', days: 31 }
@@ -99,6 +99,13 @@ export const seedPeople = (): Person[] =>
     if (name === 'Lakshmi Menon') p.advance = { owed: 6000, monthly: 2000 }
     return p
   })
+
+export const JOIN_CODE = 'KW3321'
+/** One person who used the code. The Aadhaar number is one of UIDAI's published test numbers. */
+export const seedJoiners = (): Joiner[] => [{
+  id: 'NEW1', name: 'Isha Kapoor', role: 'Support executive', department: 'Support', since: '2027-01-04', sent: '2026-12-31',
+  details: { dob: '2000-02-18', mobile: '9820030001', email: 'isha@example.com', pan: 'ISHPK4413L', aadhaar: '999955183433', uan: 'none', account: '501000124001', ifsc: 'HDFC0001234' },
+}]
 
 const idOf = (firstName: string) =>
   'EMP' + String(PEOPLE.findIndex(([n]) => n.startsWith(firstName)) + 1).padStart(3, '0')

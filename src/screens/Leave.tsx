@@ -2,7 +2,7 @@ import { CalendarRange, ChartColumn, Check, ChevronDown, Hourglass, Plus, Scale,
 import { useState } from 'react'
 import { Dots } from '@/charts/charts'
 import { PERIOD, TODAY } from '@/data/seed'
-import { addDays, dayOf, isOff, monthName, MONTHS, parse, range, spanText, WEEKDAYS, workingDays } from '@/lib/dates'
+import { addDays, dayMonth, dayOf, isOff, monthName, MONTHS, parse, range, spanText, WEEKDAYS, workingDays } from '@/lib/dates'
 import { capital, count, days, first } from '@/lib/format'
 import { go, useRoute } from '@/router'
 import {
@@ -300,6 +300,9 @@ export function LeaveForm({ person: start, choosePerson, send }: { person: strin
   }
   const go = () => {
     if (!from) return m.fail('days', half ? 'Choose the day.' : 'Choose the first day.')
+    const who = findPerson(s, person)
+    if (l.from < who.since) return m.fail('days', `This is before the joining date, ${dayMonth(who.since)}.`)
+    if (who.lastDay && l.to > who.lastDay) return m.fail('days', `This is after the last day, ${dayMonth(who.lastDay)}.`)
     if (!leaveEffect(s, l).size) return m.fail('days', 'These days are already off.')
     if (clashes(s, l)) return m.fail('days', 'There is already leave on one of these days.')
     if (!l.reason) return m.fail('reason', 'Add a short reason.')

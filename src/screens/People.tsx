@@ -10,6 +10,7 @@ import { addPeople, firstPassword, hasLeft, joinsLater, missingBank, missingDeta
 import type { Person as TPerson } from '@/types'
 import { DateField } from '@/ui/calendar'
 import { Avatar, Button, Chip, Drawer, Field, Form, Icon, PageHead, say, Select, Tag, useMistake } from '@/ui/kit'
+import { JoinCode, JoinersCard } from './Joiners'
 import { Choice } from './Leave'
 
 const FILTERS: { name: string; test: (p: TPerson) => boolean }[] = [
@@ -43,6 +44,7 @@ export function People() {
         {shown.length > 0 && <Button kind="white" icon={Download} onClick={() => { saveCsv(fileName(company, 'people'), peopleRows(shown)); say(savedText('People')) }}>Export CSV</Button>}
         <AddPeople />
       </PageHead>
+      <JoinersCard />
       {people.length > 0 && <div className="tools">
         <div className="search"><Icon of={Search} /><input className="input" aria-label="Search people" placeholder="Name, designation or ID" value={find} onChange={(e) => setFind(e.target.value)} /></div>
         <Choice label="Department" value={dept} all="All departments" options={departments.map((d) => ({ value: d, name: d }))} onChange={setDept} />
@@ -98,7 +100,9 @@ function OneOrMany({ onUpload, onDone }: { onUpload: () => void; onDone: () => v
   }
   return (
     <Form onSend={send}>
-      <div className="card iris" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 16, marginTop: 20, borderRadius: 20 }}>
+      <JoinCode />
+      <h3>Or add them yourself</h3>
+      <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 16, marginTop: 12, borderRadius: 20, background: 'var(--fill-soft)', boxShadow: 'none' }}>
         <Chip icon={FileSpreadsheet} />
         <div className="grow"><b>Adding many?</b><p className="soft small">For now, this loads a made-up Excel file.</p></div>
         <Button kind="white" icon={Upload} onClick={onUpload}>Choose file</Button>

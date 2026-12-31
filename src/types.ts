@@ -85,6 +85,19 @@ export interface Person {
   advance?: { owed: number; monthly: number }
 }
 
+/** Someone who used the company code and is waiting for HR. They have no employee ID or pay yet. */
+export interface Joiner {
+  id: string
+  name: string
+  role: string
+  department: string
+  since: string
+  details: Details
+  sent: string
+  /** What HR asked them to fix. Empty while it is with HR. */
+  note?: string
+}
+
 export type LeaveState = 'waiting' | 'approved' | 'rejected' | 'cancelled'
 
 export interface LeaveRequest {

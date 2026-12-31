@@ -1,7 +1,9 @@
 import { create } from 'zustand'
 
 /** Where you are, kept in the address so Back, Forward and Refresh work. */
-export type Place = 'month' | 'people' | 'leave' | 'setup'
+export type Place = 'month' | 'people' | 'leave' | 'setup' | MyPlace
+/** The employee's side. */
+export type MyPlace = 'my-leave' | 'my-attendance' | 'my-pay' | 'my-details'
 export interface Route {
   place: Place
   /** Step of the month, tab of a place, or employee ID. */
@@ -11,7 +13,8 @@ export interface Route {
 
 export const STEPS = ['attendance', 'extras', 'check', 'pay'] as const
 export type Step = (typeof STEPS)[number]
-const PLACES: Place[] = ['month', 'people', 'leave', 'setup']
+export const MY_PLACES: MyPlace[] = ['my-leave', 'my-attendance', 'my-pay', 'my-details']
+const PLACES: Place[] = ['month', 'people', 'leave', 'setup', ...MY_PLACES]
 
 const read = (hash: string): Route => {
   const [place, part = '', extra = ''] = hash.replace(/^#\/?/, '').split('/')
