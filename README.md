@@ -2,7 +2,7 @@
 
 HR, attendance and payroll for small, single-shift offices in India.
 
-This is version 1 with made-up data. The screens and the salary calculations are real. The database, real sign-in and reading real attendance files come next.
+This is version 1 with made-up data. The screens and the salary calculations are real. The database, real sign-in and automatic attendance come next.
 
 ## Run it
 
@@ -15,12 +15,23 @@ npm run dev
 
 Then open the address it prints. "See as employee" at the bottom right shows the employee's phone view, and the arrow beside it starts the sample again.
 
+## What it does
+
+- **Attendance:** a register filled in by hand, one square for each person and day. Correcting an older day needs a reason. Payroll opens once the month is locked.
+- **Payroll:** each salary split into basic, HRA and special allowance, with deductions. Payslips, a bank file and a PF and ESI file.
+- **People:** cards, with checks for wrong or repeated mobile, PAN, Aadhaar and UAN numbers. Education, previous work, joining and leaving.
+- **Leave:** requests, balances and a report.
+- **Export:** people, attendance and salaries as CSV files.
+- **Create a company:** sign out, then choose "Create a company". It replaces the sample in that browser.
+
+Payroll covers December 2026 only. The Excel upload always loads the same made-up file.
+
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Runs the app while you work on it |
-| `npm test` | Checks the salary calculations and how the parts connect |
+| `npm test` | Checks the salary calculations, the field checks and how the parts connect |
 | `npm run build` | Checks types and makes the files for a web server |
 
 ## Where things are
@@ -29,6 +40,7 @@ Then open the address it prints. "See as employee" at the bottom right shows the
 | --- | --- |
 | `src/payroll` | Salary calculations, with tests. Knows nothing about screens, so it can move to the server as it is |
 | `src/store.ts` | Everything the app remembers, and every action that changes it |
+| `src/lib` | Field checks, dates and the files you can download |
 | `src/screens` | One file for each place in the menu |
 | `src/ui`, `src/charts` | Buttons, forms, pop-ups and charts used everywhere |
 | `src/styles.css` | Every colour, size and speed, listed at the top |

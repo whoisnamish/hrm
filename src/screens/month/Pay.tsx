@@ -1,14 +1,16 @@
 import { Check, Download, FileText, Landmark, Lock, Pause, Play, Plus, Receipt, Search, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { PERIOD } from '@/data/seed'
-import { dayMonth, dayOf } from '@/lib/dates'
+import { dayMonth, dayOf, monthDays } from '@/lib/dates'
 import { bankFile, csv, fileName, payslips, pfEsiFile, save, savedText } from '@/lib/files'
 import { count, parseMoney, rupees } from '@/lib/format'
 import { calculateFinalPay } from '@/payroll/engine'
 import { go } from '@/router'
-import { addPayment, allFiles, currentPay, findPerson, isHeld, lastSalary, markDownloaded, missingBank, onPayroll, salary, toggleHold, useStore, type FileKind } from '@/store'
+import { addPayment, allFiles, currentPay, findPerson, isHeld, joinsLater, lastSalary, markDownloaded, missingBank, onPayroll, salary, toggleHold, useStore, type FileKind } from '@/store'
 import type { Person } from '@/types'
 import { Avatar, Button, Card, CardHead, Chip, Field, Form, Icon, PageHead, Pair, Pop, say, Select, Tag, useMistake } from '@/ui/kit'
+
+const MONTH_END = `${PERIOD.key}-${PERIOD.days}`
 
 export function Pay() {
   const s = useStore()
@@ -86,7 +88,7 @@ function PayRow({ person: p }: { person: Person }) {
 
 function Fixes() {
   const s = useStore()
-  const leaving = s.people.filter((p) => p.lastDay && !p.isNew && !s.otherPayments.some((o) => o.final && o.person === p.id))
+  const leaving = s.people.filter((p) => p.lastDay && p.lastDay > MONTH_END && !joinsLater(p) && !s.otherPayments.some((o) => o.final && o.person === p.id))
   return (
     <Card>
       <CardHead icon={Receipt} title="Fix a payment" />
@@ -105,7 +107,7 @@ function Fixes() {
 
 function FinalPay({ person: p }: { person: Person }) {
   const day = p.lastDay!
-  const f = calculateFinalPay(currentPay(p), dayOf(day), 31, p.advance?.owed ?? 0)
+  const f = calculateFinalPay(currentPay(p), dayOf(day), monthDays(day.slice(0, 7)).length, p.advance?.owed ?? 0)
   return (
     <Pop title={`Pay ${p.name}`} trigger={<Button>Pay a leaver</Button>}>
       {(close) => (

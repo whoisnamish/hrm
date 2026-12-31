@@ -34,3 +34,8 @@ export const days = (n: number) => (n === 0.5 ? 'half a day' : n + (n === 1 ? ' 
 export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 export const count = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
+
+/** 98200 10001 */
+export const mobileText = (s: string) => normalise(s).replace(/^(\d{5})(\d{5})$/, '$1 $2')
+/** 1000 1234 5678. The spaces also stop spreadsheets from rounding long numbers. */
+export const groups = (s: string) => normalise(s).replace(/(.{4})(?=.)/g, '$1 ')

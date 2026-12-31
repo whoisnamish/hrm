@@ -1,7 +1,6 @@
 import { CalendarCheck, Palmtree, RotateCcw, Settings, Smartphone, SquareUser, Users } from 'lucide-react'
 import { Tooltip } from 'radix-ui'
 import { useEffect, useRef } from 'react'
-import { HR_ID } from '@/data/seed'
 import { go, useRoute, type Place } from '@/router'
 import { AccountMenu, SignIn } from '@/screens/Account'
 import { Employee } from '@/screens/Employee'
@@ -10,7 +9,7 @@ import { Month, MonthTop } from '@/screens/month/Month'
 import { People } from '@/screens/People'
 import { Person } from '@/screens/Person'
 import { Setup } from '@/screens/Setup'
-import { reset, update, useStore, waitingForHr } from '@/store'
+import { employee, reset, update, useStore, waitingForHr } from '@/store'
 import { Button, Icon, Knob, Pan, say, Toast } from '@/ui/kit'
 
 const NAV = [
@@ -33,6 +32,7 @@ export function App() {
 function Office() {
   const { route, direction } = useRoute()
   const name = useStore((s) => s.company.name)
+  const hr = useStore((s) => s.hr)
   const waiting = useStore((s) => waitingForHr(s).length)
   const id = route.place === 'people' && route.part ? route.part : route.place
   const main = useRef<HTMLElement>(null)
@@ -60,7 +60,7 @@ function Office() {
       </aside>
       <main className="page" ref={main}>
         <div className="wrap">
-          <div className="top">{route.place === 'month' && <MonthTop />}<span className="right"><AccountMenu id={HR_ID} /></span></div>
+          <div className="top">{route.place === 'month' && <MonthTop />}<span className="right"><AccountMenu name={hr.name} note={hr.id || 'HR manager'} /></span></div>
           <div className="stage">
             <Pan id={id} direction={direction}>
               {route.place === 'month' ? <Month /> : route.place === 'people' ? (route.part ? <Person id={route.part} /> : <People />) : route.place === 'leave' ? <Leave /> : <Setup />}
@@ -75,11 +75,13 @@ function Office() {
 /** Only for the sample. Goes away once people sign in for real. */
 function SampleSwitch() {
   const viewer = useStore((s) => s.viewer)
+  const sample = useStore((s) => s.sample)
+  const someone = useStore((s) => !!employee(s))
   const other = viewer === 'hr' ? 'employee' : 'hr'
   return (
     <div className="sample">
-      <span className="soft">Made-up data</span>
-      <Button icon={other === 'hr' ? SquareUser : Smartphone} onClick={() => { update((s) => { s.viewer = other; s.signedIn = true }); scrollTo(0, 0) }}>{other === 'hr' ? 'See as HR' : 'See as employee'}</Button>
+      <span className="soft">{sample ? 'Made-up data' : 'Test company'}</span>
+      <Button icon={other === 'hr' ? SquareUser : Smartphone} onClick={() => { if (other === 'employee' && !someone) return say('Add a person first'); update((s) => { s.viewer = other; s.signedIn = true }); scrollTo(0, 0) }}>{other === 'hr' ? 'See as HR' : 'See as employee'}</Button>
       <Button icon={RotateCcw} aria-label="Start the sample again" onClick={() => { reset(); go('month', '', '', -1); say('Sample started again') }} style={{ width: 40, padding: 0 }} />
     </div>
   )

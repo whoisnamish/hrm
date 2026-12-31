@@ -1,55 +1,68 @@
-import { FileSpreadsheet, Search, Upload, UserPlus, Check } from 'lucide-react'
+import { Download, FileSpreadsheet, Search, Upload, UserPlus, Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { UPLOAD_ROWS } from '@/data/seed'
-import { checkUnique } from '@/lib/checks'
-import { dayMonth } from '@/lib/dates'
+import { TODAY, UPLOAD_ROWS } from '@/data/seed'
+import { checkDetails, checkDob, checkName, checkPay, checkUnique, clean, youngNote } from '@/lib/checks'
+import { dayMonth, fullDate, lengthText, monthsBetween } from '@/lib/dates'
+import { fileName, peopleRows, saveCsv, savedText } from '@/lib/files'
 import { count, normalise, parseMoney } from '@/lib/format'
 import { go } from '@/router'
-import { addPeople, firstPassword, missingBank, useStore } from '@/store'
+import { addPeople, firstPassword, hasLeft, joinsLater, missingBank, missingDetails, useStore, type NewPerson } from '@/store'
 import type { Person as TPerson } from '@/types'
 import { DateField } from '@/ui/calendar'
-import { Avatar, Button, Chip, Drawer, Field, Form, Icon, PageHead, say, Tag, useMistake } from '@/ui/kit'
+import { Avatar, Button, Chip, Drawer, Field, Form, Icon, PageHead, say, Select, Tag, useMistake } from '@/ui/kit'
+import { Choice } from './Leave'
 
 const FILTERS: { name: string; test: (p: TPerson) => boolean }[] = [
   { name: 'All', test: () => true },
   { name: 'Leaving', test: (p) => !!p.lastDay },
   { name: 'Appraisal due', test: (p) => !!p.appraisalDue },
-  { name: 'Missing details', test: missingBank },
+  { name: 'Missing details', test: (p) => missingDetails(p).length > 0 },
 ]
 
 export const personTag = (p: TPerson) =>
-  p.lastDay ? <Tag tone="amber">Leaving {dayMonth(p.lastDay)}</Tag>
+  hasLeft(p) ? <Tag>Left {dayMonth(p.lastDay!)}</Tag>
+    : p.lastDay ? <Tag tone="amber">Leaving {dayMonth(p.lastDay)}</Tag>
     : missingBank(p) ? <Tag tone="red">No bank account</Tag>
-    : p.isNew ? <Tag tone="blue">Joins {dayMonth(p.since)}</Tag>
+    : joinsLater(p) ? <Tag tone="blue">Joins {dayMonth(p.since)}</Tag>
     : null
+
+export const tenure = (p: TPerson) => lengthText(monthsBetween(p.since, p.lastDay && p.lastDay < TODAY ? p.lastDay : TODAY))
 
 export function People() {
   const people = useStore((s) => s.people)
+  const departments = useStore((s) => s.company.departments)
+  const company = useStore((s) => s.company.name)
   const [find, setFind] = useState('')
   const [filter, setFilter] = useState(0)
+  const [dept, setDept] = useState('')
   const q = find.trim().toLowerCase()
-  const shown = [...people].sort((a, b) => a.name.localeCompare(b.name)).filter((p) => FILTERS[filter]!.test(p) && `${p.name} ${p.id} ${p.role}`.toLowerCase().includes(q))
+  const shown = [...people].sort((a, b) => a.name.localeCompare(b.name)).filter((p) => FILTERS[filter]!.test(p) && (!dept || p.department === dept) && `${p.name} ${p.id} ${p.role} ${p.department}`.toLowerCase().includes(q))
   return (
     <div className="stack">
-      <PageHead title="People" text={count(people.length, 'person', 'people')}><AddPeople /></PageHead>
-      <div className="tools">
-        <div className="search"><Icon of={Search} /><input className="input" aria-label="Search people" placeholder="Name, job or ID" value={find} onChange={(e) => setFind(e.target.value)} /></div>
+      <PageHead title="People" text={shown.length === people.length ? count(people.length, 'person', 'people') : `${shown.length} of ${count(people.length, 'person', 'people')}`}>
+        {shown.length > 0 && <Button kind="white" icon={Download} onClick={() => { saveCsv(fileName(company, 'people'), peopleRows(shown)); say(savedText('People')) }}>Export CSV</Button>}
+        <AddPeople />
+      </PageHead>
+      {people.length > 0 && <div className="tools">
+        <div className="search"><Icon of={Search} /><input className="input" aria-label="Search people" placeholder="Name, designation or ID" value={find} onChange={(e) => setFind(e.target.value)} /></div>
+        <Choice label="Department" value={dept} all="All departments" options={departments.map((d) => ({ value: d, name: d }))} onChange={setDept} />
         {FILTERS.map((f, i) => <Button key={f.name} kind="white" className={i === filter ? 'on' : ''} aria-pressed={i === filter} onClick={() => setFilter(i)}>{f.name}{i > 0 && <span className="num" style={{ opacity: 0.7 }}>{people.filter(f.test).length}</span>}</Button>)}
-      </div>
-      <div className="people enter" key={filter}>
+      </div>}
+      <div className="people enter" key={filter + dept}>
         {shown.map((p, i) => (
           <button className="pcard" key={p.id} style={{ '--i': i } as React.CSSProperties} onClick={() => go('people', p.id)}>
-            <Avatar name={p.name} />
-            <span className="grow"><b>{p.name}</b><p>{p.role}</p>{personTag(p)}</span>
+            <span className="ptop"><Avatar name={p.name} /><span className="grow"><b>{p.name}</b><p>{p.role}</p></span></span>
+            <span className="facts"><Tag>{p.department}</Tag>{personTag(p)}</span>
+            <span className="pfoot"><span><small>{joinsLater(p) ? 'Joins' : 'Joined'}</small>{fullDate(p.since)}</span>{!joinsLater(p) && <span><small>Tenure</small>{tenure(p)}</span>}</span>
           </button>
         ))}
       </div>
-      {!shown.length && <p className="empty">Nobody matches.</p>}
+      {!shown.length && <p className="empty">{people.length ? 'Nobody matches.' : 'Nobody here yet. Add your first person.'}</p>}
     </div>
   )
 }
 
-const BLANK = { name: '', mobile: '', role: '', pan: '', aadhaar: '', pay: '', since: '2027-01-04' }
+const BLANK = { name: '', dob: '', mobile: '', role: '', department: '', branch: '', pan: '', aadhaar: '', pay: '', since: '2027-01-04' }
 
 function AddPeople() {
   const [view, setView] = useState<'form' | 'reading' | 'review' | 'done'>('form')
@@ -64,45 +77,52 @@ function AddPeople() {
 
 function OneOrMany({ onUpload, onDone }: { onUpload: () => void; onDone: () => void }) {
   const people = useStore((s) => s.people)
-  const [f, set] = useState(BLANK)
+  const company = useStore((s) => s.company)
+  const branches = useStore((s) => s.branches)
+  const [f, set] = useState({ ...BLANK, branch: branches[0]!.name })
   const m = useMistake()
   const put = (k: keyof typeof BLANK) => (v: string) => set({ ...f, [k]: v })
+  const unique = (k: 'mobile' | 'pan' | 'aadhaar') => ({ clean: clean[k], check: (v: string) => checkUnique(k, v, people), value: f[k], onChange: put(k), name: k, mistake: m.mistake })
+  const options = (l: string[]) => l.map((v) => ({ value: v, name: v }))
   const send = () => {
-    if (f.name.trim().split(/\s+/).length < 2) return m.fail('name', 'Enter the full name.')
-    const mobile = checkUnique('mobile', f.mobile, people)
-    if (mobile) return m.fail('mobile', mobile)
-    if (!f.role.trim()) return m.fail('role', 'Enter a job title.')
-    const pan = checkUnique('pan', f.pan, people)
-    if (pan) return m.fail('pan', pan)
-    const aadhaar = checkUnique('aadhaar', f.aadhaar, people)
-    if (aadhaar) return m.fail('aadhaar', aadhaar)
     const pay = parseMoney(f.pay)
-    if (!pay) return m.fail('pay', 'Enter monthly pay, such as 24,000.')
-    addPeople([{ name: f.name.trim(), role: f.role.trim(), pay, since: f.since, mobile: f.mobile.trim(), pan: normalise(f.pan), aadhaar: f.aadhaar.trim() }], 'First record.')
+    const bad: [string, string][] = [
+      ['name', checkName(f.name)], ['dob', checkDob(f.dob, f.since, TODAY)], ['mobile', checkUnique('mobile', f.mobile, people)],
+      ['department', f.department ? '' : 'Choose the department.'], ['role', f.role ? '' : 'Choose the designation.'],
+      ['pan', checkUnique('pan', f.pan, people)], ['aadhaar', checkUnique('aadhaar', f.aadhaar, people)], ['pay', checkPay(pay)],
+    ]
+    const first = bad.find(([, text]) => text)
+    if (first) return m.fail(...first)
+    addPeople([{ name: f.name.trim(), role: f.role, department: f.department, branch: f.branch, pay, since: f.since, dob: f.dob, mobile: f.mobile, pan: normalise(f.pan), aadhaar: f.aadhaar }], 'First record.')
     onDone()
   }
   return (
     <Form onSend={send}>
       <div className="card iris" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 16, marginTop: 20, borderRadius: 20 }}>
         <Chip icon={FileSpreadsheet} />
-        <div className="grow"><b>Adding many?</b><p className="soft small">Excel, with leave balances and advances owed.</p></div>
+        <div className="grow"><b>Adding many?</b><p className="soft small">For now, this loads a made-up Excel file.</p></div>
         <Button kind="white" icon={Upload} onClick={onUpload}>Choose file</Button>
       </div>
       <h3>One person</h3>
-      <Field label="Full name, as on PAN and Aadhaar" name="name" value={f.name} onChange={put('name')} placeholder="Meera Kulkarni" mistake={m.mistake} />
+      <Field label="Full name, as on PAN and Aadhaar" name="name" value={f.name} onChange={put('name')} check={checkName} placeholder="Meera Kulkarni" mistake={m.mistake} />
       <div className="two">
-        <Field label="Mobile" name="mobile" value={f.mobile} onChange={put('mobile')} inputMode="tel" placeholder="98765 43210" mistake={m.mistake} />
-        <Field label="Job title" name="role" value={f.role} onChange={put('role')} placeholder="Technician" mistake={m.mistake} />
+        <DateField label="Date of birth" name="dob" value={f.dob} onChange={put('dob')} years={[1940, Number(TODAY.slice(0, 4)) - 14]} start="1998-01-01" mistake={m.mistake} hint={youngNote(f.dob, f.since)} />
+        <Field label="Mobile" inputMode="tel" placeholder="98765 43210" {...unique('mobile')} />
       </div>
       <div className="two">
-        <Field label="PAN" name="pan" value={f.pan} onChange={put('pan')} placeholder="ABCDE1234F" mistake={m.mistake} />
-        <Field label="Aadhaar" name="aadhaar" value={f.aadhaar} onChange={put('aadhaar')} inputMode="numeric" placeholder="12 digits" mistake={m.mistake} />
+        <Select label="Department" name="department" value={f.department} onChange={put('department')} placeholder="Choose" options={options(company.departments)} mistake={m.mistake} />
+        <Select label="Designation" name="role" value={f.role} onChange={put('role')} placeholder="Choose" options={options(company.designations)} mistake={m.mistake} />
+      </div>
+      {branches.length > 1 && <Select label="Branch" name="branch" value={f.branch} onChange={put('branch')} options={options(branches.map((b) => b.name))} />}
+      <div className="two">
+        <Field label="PAN" placeholder="ABCPE1234F" {...unique('pan')} />
+        <Field label="Aadhaar" inputMode="numeric" placeholder="12 digits" {...unique('aadhaar')} />
       </div>
       <div className="two">
-        <Field label="Monthly pay" name="pay" value={f.pay} onChange={put('pay')} inputMode="decimal" placeholder="24,000" mistake={m.mistake} />
-        <DateField label="Joining date" name="since" value={f.since} onChange={put('since')} />
+        <Field label="Monthly pay" name="pay" value={f.pay} onChange={put('pay')} check={(v) => checkPay(parseMoney(v))} inputMode="decimal" placeholder="24,000" mistake={m.mistake} />
+        <DateField label="Joining date" name="since" value={f.since} onChange={put('since')} years={[1980, Number(TODAY.slice(0, 4)) + 1]} />
       </div>
-      <p className="soft small" style={{ marginTop: 16 }}>Bank details can wait. The app reminds you before payday.</p>
+      <p className="soft small" style={{ marginTop: 16 }}>UAN, bank account, education and previous work can be added on their page.</p>
       <div className="formend"><Button kind="dark" type="submit">Save</Button></div>
     </Form>
   )
@@ -133,26 +153,34 @@ function Upload3({ reading, onRead, onDone }: { reading: boolean; onRead: () => 
     return () => clearTimeout(t)
   }, [reading, onRead])
   if (reading) return <div className="finish" aria-busy><Chip icon={FileSpreadsheet} tone="blue" /><h2>Reading 3 rows</h2><div className="loading"><i /></div></div>
+  // Every row goes through the same checks as the form, against your people and the rows above it.
+  const rows = UPLOAD_ROWS.map((r) => ({ ...r, pan: r.pan || normalise(pan), typed: !r.pan }))
+  const looked = rows.map((r, i) => {
+    const others = [...people, ...rows.slice(0, i).map((x) => ({ id: 'the row above', name: x.name, details: { mobile: x.mobile, pan: x.pan, aadhaar: x.aadhaar, uan: '', account: '' } }) as TPerson)]
+    const bad = checkDetails({ ...r, email: '', uan: '', account: '', ifsc: '' }, others, TODAY, BLANK.since)
+    return { r, known: people.some((p) => normalise(p.details.aadhaar) === r.aadhaar), problem: r.typed && !r.pan ? 'PAN is missing' : (bad?.text ?? '') }
+  })
+  const fresh = looked.filter((x) => !x.known)
   const send = () => {
-    const bad = checkUnique('pan', pan, people)
-    if (bad) return m.fail('pan', bad)
-    const fresh = UPLOAD_ROWS.filter((r) => !people.some((p) => p.name === r.name))
-    addPeople(fresh.map((r) => ({ ...r, pan: r.pan || normalise(pan), since: '2027-01-04' })), 'From an Excel upload.')
+    const bad = fresh.find((x) => x.problem)
+    if (bad) return m.fail('pan', bad.r.typed ? (pan ? bad.problem : 'Enter the missing PAN.') : `${bad.r.name}: ${bad.problem}`)
+    addPeople(fresh.map(({ r }): NewPerson => ({ name: r.name, role: r.role, department: r.department, pay: r.pay, dob: r.dob, mobile: r.mobile, pan: r.pan, aadhaar: r.aadhaar, since: BLANK.since })), 'From an Excel upload.')
     onDone()
     say(`${count(fresh.length, 'person', 'people')} added`)
   }
+  if (!fresh.length) return <div className="finish enter"><Chip icon={Check} tone="green" /><h2>Everyone in this file is already here</h2><p className="soft">Nothing was added twice.</p><Button kind="dark" onClick={onDone}>Done</Button></div>
   return (
     <Form onSend={send}>
       <div className="enter" style={{ marginTop: 16 }}>
-        {UPLOAD_ROWS.map((r, i) => (
+        {looked.map(({ r, known, problem }, i) => (
           <div className="row" key={r.name} style={{ padding: '12px 0', flexWrap: 'nowrap', '--i': i } as React.CSSProperties}>
-            <Avatar name={r.name} /><div className="grow"><b>{r.name}</b><p>{r.role}</p></div>
-            {r.pan ? <Tag tone="green" icon={Check}>Ready</Tag> : <Tag tone="red">PAN is missing</Tag>}
+            <Avatar name={r.name} /><div className="grow"><b>{r.name}</b><p>{r.role}</p>{!known && problem && !r.typed && <p className="bad">{problem}</p>}</div>
+            {known ? <Tag>Already here</Tag> : problem ? <Tag tone="red">{r.typed && !r.pan ? problem : 'Needs a fix'}</Tag> : <Tag tone="green" icon={Check}>Ready</Tag>}
           </div>
         ))}
       </div>
-      <Field label="PAN for Zoya Ansari" name="pan" value={pan} onChange={setPan} placeholder="ABCDE1234F" mistake={m.mistake} />
-      <div className="formend"><Button kind="dark" type="submit">Save 3 people</Button></div>
+      {fresh.some((x) => x.r.typed) && <Field label={`PAN for ${fresh.find((x) => x.r.typed)!.r.name}`} name="pan" value={pan} onChange={setPan} clean={clean.pan} check={(v) => checkUnique('pan', v, people)} placeholder="ABCPE1234F" mistake={m.mistake} />}
+      <div className="formend"><Button kind="dark" type="submit">Add {count(fresh.length, 'person', 'people')}</Button></div>
     </Form>
   )
 }

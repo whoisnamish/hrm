@@ -3,17 +3,20 @@ import { Check, Download, IndianRupee, Palmtree, Plus } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import { useRef, useState } from 'react'
 import { Ring } from '@/charts/charts'
-import { EMPLOYEE_ID, PERIOD } from '@/data/seed'
+import { PERIOD } from '@/data/seed'
 import { spanText } from '@/lib/dates'
 import { fileName, payslips, save, savedText } from '@/lib/files'
 import { days, rupees } from '@/lib/format'
-import { balance, findPerson, lastSalary, leaveEffect, leaveName, requestLeave, salary, useStore, withdraw } from '@/store'
+import { balance, employee, lastSalary, onPayroll, leaveEffect, leaveName, requestLeave, salary, useStore, withdraw } from '@/store'
 import { Button, Card, Icon, Knob, Pan, say, Tag } from '@/ui/kit'
 import { AccountMenu } from './Account'
 import { LeaveForm, LeaveTag } from './Leave'
 
 /** Employees only need two things: their leave and their pay. */
+const useMe = () => useStore((s) => employee(s)!)
+
 export function Employee() {
+  const me = useMe()
   const [tab, setTab] = useState(0)
   const [sheet, setSheet] = useState(false)
   const frame = useRef<HTMLDivElement>(null)
@@ -21,7 +24,7 @@ export function Employee() {
     <div className="desk">
       <div className="phone" ref={frame}>
         <div className="screen">
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}><AccountMenu id={EMPLOYEE_ID} /></div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}><AccountMenu name={me.name} note={me.id} /></div>
           <Pan id={String(tab)} direction={tab ? 1 : -1}>{tab ? <MyPay /> : <MyLeave onApply={() => setSheet(true)} />}</Pan>
         </div>
         <nav className="tabs phonetabs" style={{ '--n': 2 } as React.CSSProperties} aria-label="Main">
@@ -36,13 +39,14 @@ export function Employee() {
 }
 
 function MyLeave({ onApply }: { onApply: () => void }) {
+  const me = useMe()
   const s = useStore()
-  const mine = s.requests.filter((r) => r.person === EMPLOYEE_ID)
+  const mine = s.requests.filter((r) => r.person === me.id)
   return (
     <div className="stack">
       <h1 tabIndex={-1}>Leave</h1>
       <Card className="balances">
-        {s.leaveTypes.slice(0, 3).map((t) => { const n = balance(s, EMPLOYEE_ID, t.key); return <div key={t.key}><Ring part={n / t.days} size={76}><b>{n}</b></Ring>{t.name.replace(' leave', '')}</div> })}
+        {s.leaveTypes.slice(0, 3).map((t) => { const n = balance(s, me.id, t.key); return <div key={t.key}><Ring part={n / t.days} size={76}><b>{n}</b></Ring>{t.name.replace(' leave', '')}</div> })}
       </Card>
       <Button kind="main" wide icon={Plus} onClick={onApply}>Apply for leave</Button>
       <h3 style={{ marginTop: 8 }}>My requests</h3>
@@ -64,11 +68,12 @@ function MyLeave({ onApply }: { onApply: () => void }) {
 function MyPay() {
   const s = useStore()
   const [got, setGot] = useState<string[]>([])
-  const p = findPerson(s, EMPLOYEE_ID)
-  const last = lastSalary(p)!
-  const months = [...(s.locked ? [{ name: PERIOD.label, pay: salary(s, p) }] : []), { name: 'November 2026', pay: last }, { name: 'October 2026', pay: last }]
-  const top = months[0]!
-  const slip = (m: typeof top) => { save(fileName('payslip', p.name, m.name) + '.pdf', payslips(s.company.name, m.name, [[p, m.pay]]), 'application/pdf'); setGot([...got, m.name]); say(savedText('Payslip')) }
+  const p = useMe()
+  const last = lastSalary(p)
+  const months = [...(s.locked && onPayroll(s).includes(p) ? [{ name: PERIOD.label, pay: salary(s, p) }] : []), ...(last ? [{ name: 'November 2026', pay: last }, { name: 'October 2026', pay: last }] : [])]
+  const top = months[0]
+  if (!top) return <div className="stack"><h1 tabIndex={-1}>Pay</h1><Card><p className="empty">Your first payslip appears once HR locks payroll.</p></Card></div>
+  const slip = (m: NonNullable<typeof top>) => { save(fileName('payslip', p.name, m.name) + '.pdf', payslips(s.company.name, m.name, [[p, m.pay]]), 'application/pdf'); setGot([...got, m.name]); say(savedText('Payslip')) }
   return (
     <div className="stack">
       <h1 tabIndex={-1}>Pay</h1>
@@ -96,6 +101,7 @@ function MyPay() {
 /** Follows the finger while held, resists being pulled up, and closes on a flick down. */
 function ApplySheet({ open, onOpen, frame }: { open: boolean; onOpen: (o: boolean) => void; frame: React.RefObject<HTMLDivElement | null> }) {
   const drag = useDragControls()
+  const me = useMe()
   return (
     <Dialog.Root open={open} onOpenChange={onOpen}>
       <AnimatePresence>
@@ -109,7 +115,7 @@ function ApplySheet({ open, onOpen, frame }: { open: boolean; onOpen: (o: boolea
                 <div className="grab" onPointerDown={(e) => drag.start(e)}><i /></div>
                 <div className="body">
                   <Dialog.Title>Apply for leave</Dialog.Title>
-                  <LeaveForm person={EMPLOYEE_ID} send={(l) => { requestLeave(l, false); onOpen(false); say('Sent to HR') }} />
+                  <LeaveForm person={me.id} send={(l) => { requestLeave(l, false); onOpen(false); say('Sent to HR') }} />
                 </div>
               </motion.div>
             </Dialog.Content>

@@ -36,3 +36,23 @@ export const isOff = (day: string, branch: Branch) =>
 type Span = Pick<LeaveRequest, 'from' | 'to' | 'half'>
 export const workingDays = (r: Span, branch: Branch) => range(r.from, r.to).filter((d) => !isOff(d, branch))
 export const leaveSize = (r: Span, branch: Branch) => workingDays(r, branch).length * (r.half ? 0.5 : 1)
+
+export const monthName = (key: string) => `${MONTHS[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`
+export const monthDays = (key: string) => {
+  const last = new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5, 7)), 0)).getUTCDate()
+  return range(key + '-01', `${key}-${last}`)
+}
+export const shiftMonth = (key: string, n: number) =>
+  new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 7)
+
+/** Whole months from one date to another. */
+export const monthsBetween = (a: string, b: string) =>
+  (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7)) - (dayOf(b) < dayOf(a) ? 1 : 0)
+export const ageOn = (dob: string, on: string) => Math.floor(monthsBetween(dob, on) / 12)
+
+/** 2 years 4 months */
+export function lengthText(months: number): string {
+  if (months < 1) return 'Under a month'
+  const y = Math.floor(months / 12), m = months % 12
+  return [y && `${y} ${y === 1 ? 'year' : 'years'}`, m && `${m} ${m === 1 ? 'month' : 'months'}`].filter(Boolean).join(' ')
+}

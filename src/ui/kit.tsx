@@ -177,15 +177,24 @@ function useShake<T extends HTMLElement>(m: Mistake | null | undefined) {
 
 type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange'> & {
   label: string; name: string; value: string; onChange: (v: string) => void; mistake?: Mistake | null; hint?: ReactNode
+  /** Keeps out what can't belong here, on every key and paste. */
+  clean?: (v: string) => string
+  /** Looks at the value on leaving the box, so a mistake shows before Save. */
+  check?: (v: string) => string
 }
-export function Field({ label, name, value, onChange, mistake, hint, ...rest }: FieldProps) {
+export function Field({ label, name, value, onChange, mistake, hint, clean, check, ...rest }: FieldProps) {
   const id = useId()
-  const mine = mistake?.field === name ? mistake : null
-  const ref = useShake<HTMLInputElement>(mine)
+  const [left, setLeft] = useState(false)
+  const sent = mistake?.field === name ? mistake : null
+  const ref = useShake<HTMLInputElement>(sent)
+  // After leaving the box, the message follows the value and goes away once it's right.
+  const now = check && left && value.trim() ? check(value) : null
+  const text = now === null ? sent?.text : now
+  const mine = text ? { text, n: sent?.n ?? 0 } : null
   return (
     <div className="field">
       <label className="label" htmlFor={id}>{label}</label>
-      <input ref={ref} id={id} className={`input ${mine ? 'bad' : ''}`} value={value} autoComplete="off" onChange={(e) => onChange(e.target.value)} aria-invalid={!!mine} aria-describedby={mine || hint ? id + 'h' : undefined} {...rest} />
+      <input ref={ref} id={id} className={`input ${mine ? 'bad' : ''}`} value={value} autoComplete="off" onChange={(e) => onChange(clean ? clean(e.target.value) : e.target.value)} onBlur={() => setLeft(true)} aria-invalid={!!mine} aria-describedby={mine || hint ? id + 'h' : undefined} {...rest} />
       {mine ? <p className="error" id={id + 'h'} role="alert" key={mine.n}>{mine.text}</p> : hint ? <p className="small soft" id={id + 'h'}>{hint}</p> : null}
     </div>
   )

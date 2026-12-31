@@ -1,14 +1,14 @@
-import { Building2, CalendarHeart, ChevronRight, Clock3, Landmark, MapPin, Minus, Network, Palmtree, PieChart, Plus, ShieldCheck, Stethoscope, Trash2, Umbrella, Users, X } from 'lucide-react'
+import { Briefcase, Building2, CalendarHeart, ChevronRight, Clock3, Landmark, MapPin, Minus, Network, Palmtree, PieChart, Plus, ShieldCheck, Stethoscope, Trash2, Umbrella, Users, X } from 'lucide-react'
 import { useState } from 'react'
 import { Split } from '@/charts/charts'
-import { PERIOD } from '@/data/seed'
+import { PERIOD, STATES } from '@/data/seed'
 import { dayMonth, WEEKDAYS } from '@/lib/dates'
 import { count, days, parseMoney, rupees } from '@/lib/format'
 import { go, useRoute } from '@/router'
-import { onPayroll, saveRule, update, useStore, type RuleKind } from '@/store'
+import { inUse, onPayroll, saveRule, update, useStore, type RuleKind } from '@/store'
 import type { LeaveType } from '@/types'
 import { DateField } from '@/ui/calendar'
-import { Avatar, Button, Card, CardHead, Chip, Drawer, Field, Form, Icon, PageHead, Pan, Pop, Reveal, say, Select, Switch, Tabs, Tag, useMistake } from '@/ui/kit'
+import { Avatar, Button, Card, CardHead, Chip, Drawer, Field, Form, Icon, PageHead, Pan, Pop, Reveal, say, Select, Tabs, Tag, useMistake } from '@/ui/kit'
 
 const TABS = [
   { key: 'company', name: 'Company', view: Company }, { key: 'branches', name: 'Branches', view: Branches }, { key: 'pay-rules', name: 'Pay rules', view: PayRules },
@@ -19,9 +19,10 @@ export function Setup() {
   const { route, direction } = useRoute()
   const at = Math.max(0, TABS.findIndex((t) => t.key === route.part))
   const View = TABS[at]!.view
+  const noTax = useStore((s) => !s.sample && !s.rules.professionalTax)
   return (
     <div className="stack">
-      <PageHead title="Setup" text="Everything is filled in. Change it only when a rule changes." />
+      <PageHead title="Setup" text={noTax ? 'Check Pay rules before the first payroll. Professional tax is off until you set it for your state.' : 'Everything is filled in. Change it only when a rule changes.'} />
       <Tabs label="Setup" value={TABS[at]!.key} items={TABS} onChange={(k) => go('setup', k, '', TABS.findIndex((t) => t.key === k) > at ? 1 : -1)} />
       <div className="stage"><Pan id={TABS[at]!.key} direction={direction}><View /></Pan></div>
     </div>
@@ -35,7 +36,6 @@ const Line = ({ icon, tone, title, text, note, ...rest }: { icon: typeof Plus; t
 function Company() {
   const { company, branches } = useStore()
   const [name, setName] = useState(company.name)
-  const [dept, setDept] = useState('')
   const m = useMistake()
   return (
     <div className="cols">
@@ -47,26 +47,8 @@ function Company() {
             <div className="formend"><Button kind="dark" type="submit" disabled={name.trim() === company.name}>Save</Button></div>
           </Form>
         </Card>
-        <Card className="pad">
-          <div className="line"><Chip icon={Network} /><span className="grow"><b>Departments and designations</b><p className="soft small">Leave off for a small office.</p></span><Switch label="Departments and designations" on={company.departmentsOn} onChange={(on) => update((s) => void (s.company.departmentsOn = on))} /></div>
-          <Reveal open={company.departmentsOn}>
-            <div className="actions" style={{ paddingTop: 16, alignItems: 'center' }}>
-              {company.departments.map((d) => <Tag key={d}>{d}</Tag>)}
-              <Pop title="Add a department" align="start" trigger={<Button icon={Plus}>Add</Button>} onOpen={(o) => { if (o) { setDept(''); m.clear() } }}>
-                {(close) => (
-                  <Form onSend={() => {
-                    if (!dept.trim()) return m.fail('dept', 'Enter a name.')
-                    if (company.departments.some((d) => d.toLowerCase() === dept.trim().toLowerCase())) return m.fail('dept', 'That one is already there.')
-                    close(); update((s) => void s.company.departments.push(dept.trim())); say('Added')
-                  }}>
-                    <Field label="Name" name="dept" value={dept} onChange={setDept} mistake={m.mistake} />
-                    <div className="formend"><Button kind="dark" type="submit">Save</Button></div>
-                  </Form>
-                )}
-              </Pop>
-            </div>
-          </Reveal>
-        </Card>
+        <NameList list="departments" title="Departments" one="department" icon={Network} />
+        <NameList list="designations" title="Designations" one="designation" icon={Briefcase} />
       </div>
       <Card className="iris pad" aria-label="How a payslip looks">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><span className="mark">{(name.trim() || 'K')[0]}</span><div><b>{name || 'Company name'}</b><p className="soft small">{branches[0]!.city}, {branches[0]!.state}</p></div></div>
@@ -79,17 +61,54 @@ function Company() {
   )
 }
 
-const STATES = ['Maharashtra', 'Karnataka', 'Telangana', 'Gujarat', 'Tamil Nadu', 'Delhi', 'Other']
+/** Departments or designations. One that people have can't be removed. */
+function NameList({ list, title, one, icon }: { list: 'departments' | 'designations'; title: string; one: string; icon: typeof Plus }) {
+  const s = useStore()
+  const [name, setName] = useState('')
+  const m = useMistake()
+  const names = s.company[list]
+  return (
+    <Card className="pad">
+      <CardHead icon={icon} title={title}>
+        <span className="right">
+          <Pop title={`Add a ${one}`} trigger={<Button icon={Plus}>Add</Button>} onOpen={(o) => { if (o) { setName(''); m.clear() } }}>
+            {(close) => (
+              <Form onSend={() => {
+                const v = name.trim().replace(/\s+/g, ' ')
+                if (!v) return m.fail('name', 'Enter a name.')
+                if (names.some((d) => d.toLowerCase() === v.toLowerCase())) return m.fail('name', 'That one is already there.')
+                close(); update((d) => void d.company[list].push(v)); say('Added')
+              }}>
+                <Field label="Name" name="name" value={name} onChange={setName} mistake={m.mistake} />
+                <div className="formend"><Button kind="dark" type="submit">Save</Button></div>
+              </Form>
+            )}
+          </Pop>
+        </span>
+      </CardHead>
+      <div className="picks">
+        {names.map((d) => {
+          const n = inUse(s, list, d)
+          return (
+            <Pop key={d} title={d} align="start" text={n ? `${count(n, 'person has', 'people have')} this ${one}, so it can’t be removed.` : names.length < 2 ? `Keep at least one ${one}.` : 'Nobody has it.'} trigger={<button className="pick press">{d}<span className="soft num">{n}</span></button>}>
+              {(close) => !n && names.length > 1 && <div className="formend"><Button icon={Trash2} onClick={() => { close(); update((x) => void (x.company[list] = x.company[list].filter((y) => y !== d))); say('Removed') }}>Remove</Button></div>}
+            </Pop>
+          )
+        })}
+      </div>
+    </Card>
+  )
+}
 
 function Branches() {
   const { branches, people } = useStore()
-  const [f, set] = useState({ name: '', city: '', state: STATES[0]! })
+  const [f, set] = useState({ name: '', city: '', state: branches[0]!.state })
   const m = useMistake()
   return (
     <Card>
       <CardHead icon={MapPin} title="Branches">
         <span className="right">
-          <Pop title="Add a branch" text="It starts with the same holidays as your first one." trigger={<Button kind="dark" icon={Plus}>Add branch</Button>} onOpen={(o) => { if (o) { set({ name: '', city: '', state: STATES[0]! }); m.clear() } }}>
+          <Pop title="Add a branch" text="It starts with the same holidays as your first one." trigger={<Button kind="dark" icon={Plus}>Add branch</Button>} onOpen={(o) => { if (o) { set({ name: '', city: '', state: branches[0]!.state }); m.clear() } }}>
             {(close) => (
               <Form onSend={() => {
                 if (!f.name.trim()) return m.fail('name', 'Enter a name.')
@@ -133,9 +152,9 @@ function BranchDrawer({ index, trigger }: { index: number; trigger: React.ReactN
         <>
           <h3>Weekly offs</h3>
           <div className="dayrow">{WEEKDAYS.map((d) => <button key={d} className="press" aria-pressed={off.includes(d)} onClick={() => setOff(WEEKDAYS.filter((x) => (x === d ? !off.includes(d) : off.includes(x))))}>{d}</button>)}</div>
-          <h3>Holidays in 2027</h3>
+          <h3>Holidays</h3>
           <div style={{ marginTop: 8 }}>
-            {holidays.filter((h) => h.date > '2026-12-31').map((h) => (
+            {holidays.filter((h) => h.date >= PERIOD.key).map((h) => (
               <div className="kv" key={h.date}><span style={{ display: 'flex', alignItems: 'center', gap: 12, color: 'var(--ink)' }}><Chip icon={CalendarHeart} /><span><b>{h.name}</b><br /><span className="soft small">{dayMonth(h.date)}</span></span></span><Button icon={X} aria-label={`Remove ${h.name}`} onClick={() => setHolidays(holidays.filter((x) => x !== h))} /></div>
             ))}
           </div>

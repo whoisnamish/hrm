@@ -2,13 +2,13 @@ import { produce } from 'immer'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import {
-  DECEMBER_REQUEST, DEFAULT_RULES, DEFAULT_STRUCTURE, HR_ID, HR_NAME, OWNER_NAME, PERIOD, PROBLEMS, TODAY,
+  DEFAULT_RULES, DEFAULT_STRUCTURE, DEPARTMENTS, DESIGNATIONS, EMPLOYEE_ID, HR_ID, HR_NAME, OWNER_NAME, PERIOD, TODAY,
   seedAttendance, seedBalances, seedBranches, seedExtras, seedHistory, seedLeaveTypes, seedPeople, seedRequests,
 } from '@/data/seed'
-import { dayMonth, dayOf, leaveSize, spanText, workingDays } from '@/lib/dates'
-import { rupees } from '@/lib/format'
+import { dayMonth, dayOf, isOff, leaveSize, monthDays, spanText, workingDays } from '@/lib/dates'
+import { normalise, rupees } from '@/lib/format'
 import { calculatePay } from '@/payroll/engine'
-import type { Branch, DayStatus, Details, Extra, LeaveRequest, PayResult, PayRules, Person, SalaryStructure } from '@/types'
+import type { Branch, DayStatus, Details, Education, Extra, LeaveRequest, Mark, PayResult, PayRules, Person, SalaryStructure, Work } from '@/types'
 
 export type FileKind = 'bank' | 'slips' | 'pf'
 export type RuleKind = 'pf' | 'esi' | 'pt'
@@ -19,11 +19,14 @@ interface PlannedRule { rate: number; limit: number; from: string }
 const seed = () => ({
   signedIn: true,
   viewer: 'hr' as 'hr' | 'employee',
+  /** The made-up company. Only it has earlier months to look at. */
+  sample: true,
+  /** The HR manager using the app. The ID is empty until they add their own record. */
+  hr: { id: HR_ID, name: HR_NAME, mobile: '' },
   // This month
-  imported: false,
-  answers: {} as Record<string, number>,
   attendance: seedAttendance(),
-  corrections: {} as Record<string, string>,
+  /** The month's sheet, copied when attendance is locked. Leave approved later can't change it. */
+  sheet: null as Record<string, DayStatus[]> | null,
   attendanceLocked: false,
   unlockReason: '',
   extras: seedExtras(),
@@ -39,7 +42,7 @@ const seed = () => ({
   requests: seedRequests(),
   balances: seedBalances(),
   // Setup
-  company: { name: 'Kaveri Works', departmentsOn: false, departments: ['Operations', 'Sales'] },
+  company: { name: 'Kaveri Works', departments: [...DEPARTMENTS], designations: [...DESIGNATIONS] },
   branches: seedBranches(),
   structure: { ...DEFAULT_STRUCTURE } as SalaryStructure,
   rules: { ...DEFAULT_RULES } as PayRules,
@@ -50,17 +53,30 @@ const seed = () => ({
 })
 export type State = ReturnType<typeof seed>
 
-export const useStore = create<State>()(persist(() => seed(), { name: 'hrm-sample', version: 1 }))
+export const useStore = create<State>()(persist(() => seed(), { name: 'hrm-sample', version: 2, migrate: () => seed() }))
 
 const change = (fn: (s: State) => void) => useStore.setState((s) => produce(s, fn))
 const person = (s: State, id: string) => s.people.find((p) => p.id === id)!
 const log = (s: State, id: string, title: string, remark: string) =>
-  s.history.unshift({ id: s.nextId++, person: id, title, remark, when: TODAY, by: HR_NAME })
+  s.history.unshift({ id: s.nextId++, person: id, title, remark, when: TODAY, by: s.hr.name })
 
 // ---- Reading
 
-/** People on this month's payroll. New joiners start next month. */
-export const onPayroll = (s: State) => s.people.filter((p) => !p.isNew)
+const MONTH_DAYS = monthDays(PERIOD.key)
+const [MONTH_START, MONTH_END] = [MONTH_DAYS[0]!, MONTH_DAYS.at(-1)!]
+
+export const joinsLater = (p: Person) => p.since > TODAY
+export const hasLeft = (p: Person) => !!p.lastDay && p.lastDay < TODAY
+/** Joined part-way through the month being paid. */
+export const joinedInMonth = (p: Person) => p.since > MONTH_START && p.since <= MONTH_END
+const worksOn = (p: Person, date: string) => date >= p.since && !(p.lastDay && date > p.lastDay)
+
+/** People on this month's payroll: anyone who worked for at least a day of it. */
+export const onPayroll = (s: State) => s.people.filter((p) => p.since <= MONTH_END && !(p.lastDay && p.lastDay < MONTH_START))
+export const peopleIn = (s: State, days: string[]) => s.people.filter((p) => p.since <= days.at(-1)! && !(p.lastDay && p.lastDay < days[0]!))
+/** The person shown by "See as employee". */
+export const employee = (s: State) => s.people.find((p) => s.sample && p.id === EMPLOYEE_ID) ?? s.people.find((p) => p.id !== s.hr.id)
+export const ownerName = (s: State) => s.access.find((a) => a.name !== s.hr.name)?.name ?? 'another person with HR access'
 export const findPerson = (s: State, id: string) => person(s, id)
 export const branchOf = (s: State, p: Person): Branch => s.branches.find((b) => b.name === p.branch) ?? s.branches[0]!
 export const currentPay = (p: Person) => p.payNow ?? p.raise?.to ?? p.pay
@@ -69,16 +85,42 @@ export const balance = (s: State, id: string, type: string) =>
 export const leaveName = (s: State, type: string) =>
   type === 'UL' ? 'Unpaid leave' : (s.leaveTypes.find((t) => t.key === type)?.name ?? 'Leave')
 
+// ---- Leave and attendance, worked out from what was approved and marked
+
+export interface LeaveDay { date: string; size: number; unpaid: number }
+/** The working days of one request. When the balance ran out, the last days are the unpaid ones. */
+export function leaveDays(s: State, r: LeaveRequest): LeaveDay[] {
+  const days = workingDays(r, branchOf(s, person(s, r.person)))
+  const each = r.half ? 0.5 : 1
+  let paid = r.type === 'UL' ? 0 : (r.used ?? days.length * each)
+  return days.map((date) => {
+    const covered = Math.min(each, paid)
+    paid -= covered
+    return { date, size: each, unpaid: each - covered }
+  })
+}
+const leaveStatus = (d: LeaveDay): DayStatus => (d.unpaid === 1 ? 'UL' : d.unpaid ? 'UH' : 'L')
+
+/** One person's sheet for some days. Leave wins over a mark, and a mark wins over an off day. */
+export function row(s: State, p: Person, days: string[]): DayStatus[] {
+  if (s.sheet && days[0] === MONTH_START && s.sheet[p.id]) return s.sheet[p.id]!
+  const branch = branchOf(s, p)
+  const leave = new Map(s.requests.filter((r) => r.person === p.id && r.state === 'approved').flatMap((r) => leaveDays(s, r)).map((d) => [d.date, leaveStatus(d)]))
+  const marks = s.attendance[p.id] ?? {}
+  return days.map((d) => (!worksOn(p, d) ? 'X' : leave.get(d) ?? marks[d]?.status ?? (branch.holidays.some((h) => h.date === d) ? 'H' : isOff(d, branch) ? 'WO' : 'Q')))
+}
+const monthRow = (s: State, p: Person) => row(s, p, MONTH_DAYS)
+
 export const salary = (s: State, p: Person): PayResult =>
   s.locked?.[p.id] ??
   calculatePay({
-    monthly: p.pay, raise: p.raise, days: s.attendance[p.id]!, extras: s.extras.filter((e) => e.person === p.id),
+    monthly: p.pay, raise: p.raise, days: monthRow(s, p), extras: s.extras.filter((e) => e.person === p.id),
     rules: s.rules, structure: s.structure, earnedLeave: balance(s, p.id, 'EL'),
   })
 
 /** Last month in the sample: full attendance, old pay, the usual income tax. */
 export const lastSalary = (p: Person): PayResult | null =>
-  p.joinedOn
+  !p.paidBefore
     ? null
     : calculatePay({
         monthly: p.pay, days: Array<DayStatus>(30).fill('P'), rules: DEFAULT_RULES, structure: DEFAULT_STRUCTURE, earnedLeave: 0,
@@ -90,11 +132,13 @@ export const isHeld = (s: State, p: Person) => s.held.includes(p.id) || missingB
 export const total = (s: State, people = onPayroll(s)) => people.reduce((sum, p) => sum + salary(s, p).net, 0)
 export const lastTotal = (s: State) => onPayroll(s).reduce((sum, p) => sum + (lastSalary(p)?.net ?? 0), 0)
 
-export const decemberRequest = (s: State) => s.requests.find((r) => r.id === DECEMBER_REQUEST)
-export const questionsLeft = (s: State) =>
-  PROBLEMS.filter((p) => !(p.id in s.answers)).length + (decemberRequest(s)?.state === 'waiting' ? 1 : 0)
+/** What still stops the month from being locked: boxes nobody marked, and leave nobody answered. */
+export const blanks = (s: State) => onPayroll(s).reduce((n, p) => n + monthRow(s, p).filter((d) => d === 'Q').length, 0)
+export const openRequests = (s: State) =>
+  s.requests.filter((r) => r.state === 'waiting' && r.from <= MONTH_END && r.to >= MONTH_START)
+export const canLock = (s: State) => onPayroll(s).length > 0 && !blanks(s) && !openRequests(s).length
 
-export const waitingForHr = (s: State) => s.requests.filter((r) => r.state === 'waiting' && r.person !== HR_ID)
+export const waitingForHr = (s: State) => s.requests.filter((r) => r.state === 'waiting' && r.person !== s.hr.id)
 export const allFiles = (s: State) => !!(s.files.bank && s.files.slips && s.files.pf)
 export const stepsDone = (s: State) => [
   s.attendanceLocked, s.attendanceLocked && s.extrasChecked, !!s.locked, !!s.locked && allFiles(s),
@@ -112,7 +156,8 @@ export function explain(s: State, p: Person): Look {
   if (m.deductionShare > 0.5)
     problems.push({ text: `Deductions are ${Math.round(m.deductionShare * 100)}% of wages. The limit is 50%.`, action: 'Change the recovery', to: 'extras' })
   if (m.net < 0) problems.push({ text: 'Pay is below zero.', action: 'Change extras', to: 'extras' })
-  if (p.joinedOn) reasons.push(`Joined on ${p.joinedOn} ${PERIOD.name}, so ${m.paidDays} of ${m.daysInMonth} days are paid.`)
+  if (joinedInMonth(p)) reasons.push(`Joined on ${dayMonth(p.since)}, so ${m.paidDays} of ${m.daysInMonth} days are paid.`)
+  if (p.lastDay && p.lastDay < MONTH_END) reasons.push(`Last day was ${dayMonth(p.lastDay)}, so ${m.paidDays} of ${m.daysInMonth} days are paid.`)
   if (m.raise) reasons.push(`Raise from ${m.raise.fromDay} ${PERIOD.name}: ${rupees(p.pay)} to ${rupees(m.raise.to)}. The month is split.`)
   if (m.chargedHalfDays) {
     const free = m.halfDays - m.chargedHalfDays
@@ -121,6 +166,7 @@ export function explain(s: State, p: Person): Look {
     reasons.push(`${m.halfDays} half-days. ${free} ${free === 1 ? 'is' : 'are'} free, ${m.leaveUsed ? `${c} used earned leave` : `${c} ${c === 1 ? `costs ${cost} a day` : `cost ${cost} a day each`}`}.`)
   }
   if (m.absent) reasons.push(`Absent ${m.absent} day${m.absent > 1 ? 's' : ''}.`)
+  if (m.unpaidLeave) reasons.push(`Unpaid leave of ${m.unpaidLeave} day${m.unpaidLeave === 1 ? '' : 's'}.`)
   if (m.incentive) reasons.push(`Incentive of ${rupees(m.incentive)}.`)
   if (m.arrears) reasons.push(`Arrears of ${rupees(m.arrears)}.`)
   if (m.reimbursement) reasons.push(`Reimbursement of ${rupees(m.reimbursement)}.`)
@@ -130,31 +176,44 @@ export function explain(s: State, p: Person): Look {
 
 // ---- This month
 
-export const importAttendance = () => change((s) => void (s.imported = true))
+export const markOf = (s: State, id: string, date: string): Mark | undefined => s.attendance[id]?.[date]
+/** A new mark, or one written today, can change freely. Anything older needs a reason. */
+export const needsReason = (m?: Mark) => !!m && m.on !== TODAY
+const closed = (s: State, date: string) => date > TODAY || (s.attendanceLocked && date.startsWith(PERIOD.key))
 
-export const answer = (id: string, option: number) =>
+export const markDay = (id: string, date: string, status: DayStatus, why = '', time?: string) =>
   change((s) => {
-    const p = PROBLEMS.find((x) => x.id === id)!
-    const row = s.attendance[p.person]!
-    s.answers[id] = option
-    const status = p.options[option]!.status
-    if (p.day) row[p.day - 1] = status
-    else row.forEach((d, i) => d === 'Q' && (row[i] = status))
+    const marks = (s.attendance[id] ??= {})
+    const old = marks[date]
+    if (closed(s, date) || (needsReason(old) && !why)) return
+    const changes = old && needsReason(old) ? [...(old.changes ?? []), { from: old.status, why, when: TODAY, by: s.hr.name }] : old?.changes
+    marks[date] = { status, on: needsReason(old) ? old!.on : TODAY, ...(time ? { time } : {}), ...(changes ? { changes } : {}) }
   })
-export const undoAnswer = (id: string) =>
+/** Takes back a mark written today. */
+export const clearDay = (id: string, date: string) =>
+  change((s) => { if (!closed(s, date) && !needsReason(markOf(s, id, date))) delete s.attendance[id]?.[date] })
+/** Marks everyone who has nothing written for that day. HR then changes only the exceptions. */
+export const markAllPresent = (date: string) =>
   change((s) => {
-    const p = PROBLEMS.find((x) => x.id === id)!
-    delete s.answers[id]
-    if (p.day) s.attendance[p.person]![p.day - 1] = 'Q'
-    else s.attendance[p.person] = seedAttendance()[p.person]!
+    if (closed(s, date)) return
+    for (const p of s.people) if (row(s, p, [date])[0] === 'Q') (s.attendance[p.id] ??= {})[date] = { status: 'P', on: TODAY }
   })
-export const correctDay = (id: string, day: number, status: DayStatus, why: string) =>
+
+export const lockAttendance = () =>
   change((s) => {
-    s.attendance[id]![day - 1] = status
-    s.corrections[`${id}-${day}`] = why
+    if (!canLock(s)) return
+    s.sheet = Object.fromEntries(onPayroll(s).map((p) => [p.id, [...monthRow(s, p)]]))
+    s.attendanceLocked = true
+    s.unlockReason = ''
   })
-export const lockAttendance = () => change((s) => { s.attendanceLocked = true; s.unlockReason = '' })
-export const unlockAttendance = (why: string) => change((s) => { s.attendanceLocked = false; s.unlockReason = why })
+export const unlockAttendance = (why: string) =>
+  change((s) => {
+    s.attendanceLocked = false
+    s.sheet = null
+    s.unlockReason = why
+    // Leave approved while the month was locked counts in this month after all.
+    s.requests.forEach((r) => { if (r.state === 'approved') delete r.note })
+  })
 
 export const saveExtra = (e: Omit<Extra, 'id' | 'owed'> & { id?: number }) =>
   change((s) => {
@@ -168,6 +227,7 @@ export const finishExtras = () => change((s) => void (s.extrasChecked = true))
 
 export const lockPayroll = () =>
   change((s) => {
+    if (!s.attendanceLocked) return
     const results = Object.fromEntries(onPayroll(s).map((p) => [p.id, salary(s, p)]))
     for (const p of onPayroll(s)) {
       const r = results[p.id]!
@@ -194,16 +254,9 @@ function applyApproval(s: State, r: LeaveRequest) {
   const left = balance(s, r.person, r.type)
   r.state = 'approved'
   r.used = r.type === 'UL' ? 0 : Math.min(leaveSize(r, branch), Math.max(0, left))
-  if (r.used) s.balances[r.person]![r.type] = left - r.used
-  const inPeriod = workingDays(r, branch).filter((d) => d.startsWith(PERIOD.key)).map(dayOf)
-  if (inPeriod.length) {
-    if (s.attendanceLocked) r.note = `${PERIOD.name} attendance is locked, so this moves to ${PERIOD.next}’s pay.`
-    else {
-      const row = s.attendance[r.person]!
-      r.before = inPeriod.map((day) => ({ day, status: row[day - 1]! }))
-      inPeriod.forEach((day) => (row[day - 1] = 'L'))
-    }
-  }
+  if (r.used) (s.balances[r.person] ??= {})[r.type] = left - r.used
+  if (s.attendanceLocked && workingDays(r, branch).some((d) => d.startsWith(PERIOD.key)))
+    r.note = `${PERIOD.name} attendance is locked, so this moves to ${PERIOD.next}’s pay.`
 }
 export const reject = (id: number, remark: string) =>
   change((s) => void Object.assign(s.requests.find((r) => r.id === id)!, { state: 'rejected', remark }))
@@ -212,7 +265,6 @@ export const cancelLeave = (id: number) =>
     const r = s.requests.find((x) => x.id === id)!
     r.state = 'cancelled'
     if (r.used) s.balances[r.person]![r.type] = balance(s, r.person, r.type) + r.used
-    if (r.before && !s.attendanceLocked) r.before.forEach((b) => (s.attendance[r.person]![b.day - 1] = b.status))
   })
 export const withdraw = (id: number) => change((s) => void (s.requests = s.requests.filter((r) => r.id !== id)))
 
@@ -256,11 +308,11 @@ export const alsoAway = (s: State, r: LeaveRequest) => {
 
 // ---- People
 
-const DETAIL_NAMES: Record<keyof Details, string> = { mobile: 'mobile', email: 'email', pan: 'PAN', aadhaar: 'Aadhaar', account: 'bank account', ifsc: 'IFSC code' }
+const DETAIL_NAMES: Record<keyof Details, string> = { mobile: 'mobile', email: 'email', pan: 'PAN', aadhaar: 'Aadhaar', dob: 'date of birth', uan: 'UAN', account: 'bank account', ifsc: 'IFSC code' }
 export const saveDetails = (id: string, d: Details) =>
   change((s) => {
     const p = person(s, id)
-    const same = (a: string, b: string) => a.replace(/\s/g, '') === b.replace(/\s/g, '')
+    const same = (a: string, b: string) => normalise(a) === normalise(b)
     const changed = (Object.keys(DETAIL_NAMES) as (keyof Details)[]).filter((k) => !same(p.details[k], d[k]))
     if (changed.includes('account') || changed.includes('ifsc')) delete s.files.bank
     p.details = d
@@ -271,29 +323,42 @@ export type Change =
   | { kind: 'raise'; pay: number }
   | { kind: 'promotion'; role: string; pay?: number }
   | { kind: 'confirmation' }
-  | { kind: 'transfer'; branch: string }
+  | { kind: 'transfer'; branch: string; department: string }
   | { kind: 'exit' }
+  | { kind: 'withdraw' }
+
+/** A resignation can be taken back until the last day has passed or the final pay is saved. */
+export const finalPaid = (s: State, id: string) => s.otherPayments.some((o) => o.final && o.person === id)
+export const canWithdraw = (s: State, p: Person) => !!p.lastDay && !hasLeft(p) && !finalPaid(s, p.id)
 
 /** The only way to change pay, job, branch or status. Each one stays in the history. */
 export const recordChange = (id: string, c: Change, date: string, remark: string) =>
   change((s) => {
     const p = person(s, id)
-    let title = { raise: 'Raise', promotion: 'Promotion', confirmation: 'Confirmed', transfer: 'Transfer', exit: 'Exit' }[c.kind]
+    let title = { raise: 'Raise', promotion: 'Promotion', confirmation: 'Confirmed', transfer: 'Transfer', exit: 'Resignation or exit', withdraw: 'Resignation withdrawn' }[c.kind]
     const pay = 'pay' in c ? c.pay : undefined
     if (c.kind === 'promotion') { p.role = c.role; title += ' to ' + c.role }
-    if (c.kind === 'transfer') { p.branch = c.branch; title += ' to ' + c.branch }
+    if (c.kind === 'transfer') {
+      title += ' to ' + [c.department !== p.department && c.department, c.branch !== p.branch && c.branch].filter(Boolean).join(', ')
+      Object.assign(p, { branch: c.branch, department: c.department })
+    }
     if (c.kind === 'exit') p.lastDay = date
+    if (c.kind === 'withdraw') {
+      if (!canWithdraw(s, p)) return
+      title += `, last day was to be ${dayMonth(p.lastDay!)}`
+      delete p.lastDay
+    }
     if (pay) {
       title += `${c.kind === 'promotion' ? ', pay' : ''} from ${rupees(currentPay(p))} to ${rupees(pay)}`
       const insidePeriod = date.startsWith(PERIOD.key) && dayOf(date) > 1
       if (date > TODAY) p.payLater = { pay, from: date }
-      else if (insidePeriod && !s.locked && !p.isNew && !p.raise && !p.joinedOn) p.raise = { to: pay, fromDay: dayOf(date) }
+      else if (insidePeriod && !s.locked && p.since <= MONTH_START && !p.raise) p.raise = { to: pay, fromDay: dayOf(date) }
       else {
         p.payNow = pay
         if (date < TODAY) title += `, difference paid in ${PERIOD.next}`
       }
     }
-    log(s, id, title, `${c.kind === 'exit' ? 'Last day' : 'From'} ${dayMonth(date)}. ${remark}`)
+    log(s, id, title, `${c.kind === 'exit' ? 'Last day' : c.kind === 'withdraw' ? 'On' : 'From'} ${dayMonth(date)}. ${remark}`)
   })
 export const giveAdvance = (id: string, amount: number, monthly: number) =>
   change((s) => {
@@ -307,7 +372,7 @@ let nextPassword = 0
 export const firstPassword = () => PASSWORDS[nextPassword++ % PASSWORDS.length]!
 export const resetLogin = (id: string) => change((s) => log(s, id, 'Login reset', 'New first password given.'))
 
-export type NewPerson = { name: string; role: string; pay: number; since: string; mobile: string; pan: string; aadhaar: string }
+export type NewPerson = { name: string; role: string; department: string; branch?: string; pay: number; since: string; dob: string; mobile: string; pan: string; aadhaar: string }
 export const addPeople = (list: NewPerson[], from: string) => {
   const ids: string[] = []
   change((s) => {
@@ -315,17 +380,57 @@ export const addPeople = (list: NewPerson[], from: string) => {
       const id = 'EMP' + String(s.people.length + 1).padStart(3, '0')
       ids.push(id)
       s.people.push({
-        id, name: n.name, role: n.role, pay: n.pay, since: n.since, isNew: true, branch: s.branches[0]!.name,
-        details: { mobile: n.mobile, email: '', pan: n.pan, aadhaar: n.aadhaar, account: '', ifsc: '' },
+        id, name: n.name, role: n.role, department: n.department, pay: n.pay, since: n.since, branch: n.branch ?? s.branches[0]!.name,
+        details: { dob: n.dob, mobile: n.mobile, email: '', pan: n.pan, aadhaar: n.aadhaar, uan: '', account: '', ifsc: '' },
+        education: [], work: [],
       })
       s.balances[id] = {}
+      s.attendance[id] = {}
+      // The HR manager's own record, once they add it.
+      if (!s.hr.id && normalise(n.name) === normalise(s.hr.name)) s.hr.id = id
       log(s, id, `Joined at ${rupees(n.pay)} a month`, from)
     }
   })
   return ids
 }
 
+type Lists = { education: Education; work: Work }
+export const saveEntry = <K extends keyof Lists>(id: string, list: K, entry: Omit<Lists[K], 'id'> & { id?: number }) =>
+  change((s) => {
+    const rows = person(s, id)[list] as unknown as Lists[K][]
+    const at = rows.findIndex((x) => x.id === entry.id)
+    if (at >= 0) rows[at] = entry as Lists[K]
+    else rows.push({ ...entry, id: s.nextId++ } as Lists[K])
+  })
+export const removeEntry = (id: string, list: keyof Lists, entry: number) =>
+  change((s) => {
+    const p = person(s, id)
+    if (list === 'work') p.work = p.work.filter((x) => x.id !== entry)
+    else p.education = p.education.filter((x) => x.id !== entry)
+  })
+
+/** What a record still lacks. Previous work isn't here, because a first job has none. */
+export const missingDetails = (p: Person): string[] =>
+  [!p.details.dob && 'Date of birth', !p.details.uan && 'UAN', missingBank(p) && 'Bank account', !p.education.length && 'Education'].filter((x): x is string => !!x)
+
 // ---- Setup
+
+export interface NewCompany { name: string; hr: string; mobile: string; city: string; state: string; weeklyOff: string[]; departments: string[]; designations: string[] }
+/** Starts an empty company in place of the sample. */
+export const createCompany = (c: NewCompany) =>
+  useStore.setState({
+    ...seed(), sample: false, viewer: 'hr', hr: { id: '', name: c.hr, mobile: c.mobile },
+    attendance: {}, extras: [], people: [], history: [], requests: [], balances: {},
+    company: { name: c.name, departments: c.departments, designations: c.designations },
+    branches: [{ name: 'Main office', city: c.city, state: c.state, weeklyOff: c.weeklyOff, holidays: [
+      { date: '2027-01-26', name: 'Republic Day' }, { date: '2027-08-15', name: 'Independence Day' }, { date: '2027-10-02', name: 'Gandhi Jayanti' },
+    ] }],
+    // Professional tax is different in every state, and some have none. Better off than wrong.
+    rules: { ...DEFAULT_RULES, professionalTax: 0 },
+    access: [{ name: c.hr, role: 'HR manager' }],
+  })
+export const inUse = (s: State, list: 'departments' | 'designations', name: string) =>
+  s.people.filter((p) => (list === 'departments' ? p.department : p.role) === name).length
 
 export const update = change
 export const saveRule = (k: RuleKind, rate: number, limit: number, from: string) =>

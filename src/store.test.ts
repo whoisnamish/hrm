@@ -1,41 +1,89 @@
 import { beforeEach, expect, it } from 'vitest'
-import { DECEMBER_REQUEST, PROBLEMS } from '@/data/seed'
+import { DECEMBER_REQUEST, PERIOD, TODAY } from '@/data/seed'
+import { attendanceRows, peopleRows, salaryRows } from '@/lib/files'
+import { monthDays } from '@/lib/dates'
 import * as store from './store'
 
 const now = () => store.useStore.getState()
 const person = (name: string) => now().people.find((p) => p.name.startsWith(name))!
-const settle = () => {
-  store.importAttendance()
-  PROBLEMS.forEach((p) => store.answer(p.id, 0))
-  store.approve(DECEMBER_REQUEST)
-}
+const DAYS = monthDays(PERIOD.key)
+const sheet = (name: string) => store.row(now(), person(name), DAYS)
+const fill = () => DAYS.forEach(store.markAllPresent)
+const settle = () => { fill(); store.approve(DECEMBER_REQUEST) }
 beforeEach(() => store.useStore.setState(store.useStore.getInitialState(), true))
 
-it('asks for every open question before attendance can be locked', () => {
-  store.importAttendance()
-  expect(store.questionsLeft(now())).toBe(5)
-  settle()
-  expect(store.questionsLeft(now())).toBe(0)
-  store.undoAnswer('nopunch')
-  expect(store.questionsLeft(now())).toBe(1)
+it('can’t lock attendance while a box is empty or a leave request waits', () => {
+  expect(store.blanks(now())).toBeGreaterThan(0)
+  store.lockAttendance()
+  expect(now().attendanceLocked).toBe(false)
+  fill()
+  expect(store.blanks(now())).toBe(0)
+  store.lockAttendance()
+  expect(now().attendanceLocked).toBe(false)
+  store.approve(DECEMBER_REQUEST)
+  store.lockAttendance()
+  expect(now().attendanceLocked).toBe(true)
+})
+
+it('can’t lock payroll before attendance', () => {
+  store.lockPayroll()
+  expect(now().locked).toBeNull()
+})
+
+it('marks only empty boxes as present, and never an off day, leave or the future', () => {
+  store.markAllPresent('2026-12-31')
+  expect(sheet('Ravi')[30]).toBe('P')
+  expect(sheet('Tanvi')[30]).toBe('L')
+  store.markAllPresent('2026-12-27')
+  expect(sheet('Ravi')[26]).toBe('WO')
+  store.markAllPresent('2026-12-10')
+  expect(sheet('Kavita')[9]).toBe('A')
+  store.markAllPresent('2027-01-05')
+  expect(store.markOf(now(), person('Ravi').id, '2027-01-05')).toBeUndefined()
+})
+
+it('changes today’s marks freely, but asks why for older ones and keeps the old value', () => {
+  const id = person('Ravi').id
+  store.markDay(id, '2026-12-31', 'P')
+  store.markDay(id, '2026-12-31', 'HD')
+  expect(sheet('Ravi')[30]).toBe('HD')
+  expect(store.markOf(now(), id, '2026-12-31')!.changes).toBeUndefined()
+  store.markDay(id, '2026-12-01', 'A')
+  expect(sheet('Ravi')[0]).toBe('P')
+  store.markDay(id, '2026-12-01', 'A', 'Never came')
+  expect(sheet('Ravi')[0]).toBe('A')
+  expect(store.markOf(now(), id, '2026-12-01')!.changes).toEqual([{ from: 'P', why: 'Never came', when: TODAY, by: 'Aarti Joshi' }])
 })
 
 it('turns an absence into leave when the request is approved, and back when cancelled', () => {
   const id = person('Harish').id
   const before = store.balance(now(), id, 'SL')
   store.approve(DECEMBER_REQUEST)
-  expect(now().attendance[id]![29]).toBe('L')
+  expect(sheet('Harish')[29]).toBe('L')
   expect(store.balance(now(), id, 'SL')).toBe(before - 1)
   store.cancelLeave(DECEMBER_REQUEST)
-  expect(now().attendance[id]![29]).toBe('A')
+  expect(sheet('Harish')[29]).toBe('A')
   expect(store.balance(now(), id, 'SL')).toBe(before)
 })
 
-it('leaves locked attendance alone when leave is approved late', () => {
+it('cuts pay for unpaid leave, and for the days a balance didn’t cover', () => {
+  const neha = person('Neha')
+  store.requestLeave({ person: neha.id, type: 'UL', from: '2026-12-14', to: '2026-12-15', reason: 'Test' }, true)
+  expect(store.salary(now(), neha).paidDays).toBe(29)
+  store.setBalance(neha.id, 'CL', 0.5, 'Test')
+  store.requestLeave({ person: neha.id, type: 'CL', from: '2026-12-17', to: '2026-12-18', reason: 'Test' }, true)
+  expect(sheet('Neha').slice(16, 18)).toEqual(['UH', 'UL'])
+  expect(store.salary(now(), neha).paidDays).toBe(27.5)
+})
+
+it('leaves locked attendance alone when leave is approved late, until it is unlocked', () => {
+  settle()
   store.lockAttendance()
-  store.approve(DECEMBER_REQUEST)
-  expect(now().attendance[person('Harish').id]![29]).toBe('A')
-  expect(store.decemberRequest(now())!.note).toMatch(/January/)
+  const id = store.requestLeave({ person: person('Ravi').id, type: 'CL', from: '2026-12-31', to: '2026-12-31', reason: 'Late' }, true)
+  expect(sheet('Ravi')[30]).toBe('P')
+  expect(now().requests.find((r) => r.id === id)!.note).toMatch(/January/)
+  store.unlockAttendance('Late leave')
+  expect(sheet('Ravi')[30]).toBe('L')
 })
 
 it('keeps every figure as it was once payroll is locked', () => {
@@ -49,6 +97,8 @@ it('keeps every figure as it was once payroll is locked', () => {
 })
 
 it('asks for a new bank file after a hold or a new account', () => {
+  settle()
+  store.lockAttendance()
   store.lockPayroll()
   store.markDownloaded('bank')
   store.toggleHold(person('Neha').id)
@@ -58,6 +108,50 @@ it('asks for a new bank file after a hold or a new account', () => {
   store.saveDetails(sana.id, { ...sana.details, account: '501000129999', ifsc: 'HDFC0001234' })
   expect(now().files.bank).toBeUndefined()
   expect(store.isHeld(now(), person('Sana'))).toBe(false)
+})
+
+it('takes back a resignation, and keeps both in the history', () => {
+  const id = person('Farah').id
+  store.recordChange(id, { kind: 'withdraw' }, TODAY, 'Staying after all')
+  expect(person('Farah').lastDay).toBeUndefined()
+  const titles = now().history.filter((h) => h.person === id).map((h) => h.title)
+  expect(titles[0]).toMatch(/^Resignation withdrawn/)
+  expect(titles).toContain('Resignation or exit')
+})
+
+it('refuses to take back a resignation after final pay or the last day', () => {
+  const id = person('Farah').id
+  store.addPayment({ person: id, amount: 1, why: 'Final pay', final: true })
+  store.recordChange(id, { kind: 'withdraw' }, TODAY, 'Too late')
+  expect(person('Farah').lastDay).toBe('2027-01-04')
+  store.update((s) => { s.otherPayments = []; s.people.find((p) => p.id === id)!.lastDay = '2026-12-31' })
+  expect(store.canWithdraw(now(), person('Farah'))).toBe(false)
+})
+
+it('pays someone who left in the month only up to their last day', () => {
+  store.recordChange(person('Neha').id, { kind: 'withdraw' }, TODAY, 'Nothing to withdraw')
+  store.update((s) => { s.people.find((p) => p.name.startsWith('Neha'))!.lastDay = '2026-12-10' })
+  expect(store.salary(now(), person('Neha')).paidDays).toBe(10)
+})
+
+it('starts a new company empty, and pays a person added to it', () => {
+  store.createCompany({ name: 'Test Co', hr: 'Meera Kulkarni', mobile: '9876543210', city: 'Delhi', state: 'Delhi', weeklyOff: ['Sun'], departments: ['Sales'], designations: ['Manager'] })
+  expect(now().people).toEqual([])
+  expect(store.canLock(now())).toBe(false)
+  store.addPeople([{ name: 'Meera Kulkarni', role: 'Manager', department: 'Sales', pay: 31000, since: '2024-01-01', dob: '1995-01-01', mobile: '9876543210', pan: 'ABCPE1234F', aadhaar: '999941057058' }], 'Test')
+  expect(now().hr.id).toBe('EMP001')
+  fill()
+  store.lockAttendance()
+  const pay = store.salary(now(), now().people[0]!)
+  expect([pay.paidDays, pay.earned, pay.professionalTax]).toEqual([31, 31000, 0])
+  expect(store.lastSalary(now().people[0]!)).toBeNull()
+})
+
+it('exports full rows, with ID and bank numbers cut to the last four digits', () => {
+  const s = now()
+  const text = JSON.stringify(peopleRows(s.people))
+  for (const p of s.people) for (const k of ['pan', 'aadhaar', 'account'] as const) if (p.details[k]) expect(text).not.toContain(p.details[k])
+  for (const rows of [peopleRows(s.people), attendanceRows(s, s.people, DAYS), salaryRows(s)]) expect(new Set(rows.map((r) => r.length)).size).toBe(1)
 })
 
 it('keeps a rule with a later start date for later', () => {
