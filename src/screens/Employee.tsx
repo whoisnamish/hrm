@@ -1,11 +1,11 @@
 import { AnimatePresence, motion, useDragControls } from 'motion/react'
-import { Banknote, CalendarCheck, CalendarHeart, ChevronLeft, ChevronRight, Check, Clock, Coffee, DoorOpen, Download, Hourglass, House, IdCard, IndianRupee, ListTodo, Palmtree, Pencil, Plus, ReceiptText, ScrollText, SquareUser, Undo2, Wallet, type LucideIcon } from 'lucide-react'
+import { AlarmClock, Banknote, BriefcaseBusiness, CalendarCheck, CalendarDays, CalendarHeart, Cake, ChevronLeft, ChevronRight, Check, Clock, Coffee, DoorOpen, Download, Hourglass, House, IdCard, IndianRupee, ListTodo, Palmtree, Pencil, Plus, ReceiptText, ScrollText, SquareUser, Undo2, Wallet, type LucideIcon } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import { useState, useSyncExternalStore } from 'react'
 import { Ring } from '@/charts/charts'
 import { PERIOD, TODAY } from '@/data/seed'
 import { checkDetails, checkEmail, checkIfsc, checkUnique, clean, NO_UAN } from '@/lib/checks'
-import { ageOn, dayMonth, dayOf, fullDate, monthDays, monthName, parse, shiftMonth, spanText, WEEKDAYS, weekday } from '@/lib/dates'
+import { addDays, ageOn, dayMonth, dayOf, fullDate, MONTHS, monthDays, monthName, parse, range, shiftMonth, spanText, WEEKDAYS, weekday } from '@/lib/dates'
 import { fileName, payslips, save, savedText } from '@/lib/files'
 import { count, days, first, groups, mask, mobileText, normalise, rupees } from '@/lib/format'
 import { go, MY_PLACES, swap, useRoute, type MyPlace } from '@/router'
@@ -55,14 +55,18 @@ function Home() {
   const marks = month ? row(s, me, all) : []
   const worked = marks.reduce((n, m, i) => n + (all[i]! > TODAY ? 0 : ['P', 'WH', 'OD'].includes(m) ? 1 : m === 'HD' ? 0.5 : 0), 0)
   const latest = payslipsOf(s, me)[0]
-  const holidays = branchOf(s, me).holidays.filter((h) => h.date >= TODAY).slice(0, 3)
+  const branch = branchOf(s, me)
   const missing = missingDetails(me)
   const waiting = s.requests.filter((r) => r.person === me.id && r.state === 'waiting')
-  const ahead = s.requests.filter((r) => r.person === me.id && r.state === 'approved' && r.to >= TODAY).sort((a, b) => a.from.localeCompare(b.from))
+  // Leave that is still ahead shows under Coming up.
+  const answered = s.requests.filter((r) => r.person === me.id && r.state !== 'waiting' && !(r.state === 'approved' && r.to >= TODAY)).sort((a, b) => b.from.localeCompare(a.from)).slice(0, 3)
+  const coming = comingUp(s, me)
+  const came = arrivals(s, me)
   return (
     <div className="stack">
       <PageHead title={`Hello, ${first(me.name)}`} text={`${weekday(TODAY)}, ${fullDate(TODAY)}`}><Apply /></PageHead>
       <TodayCard />
+      <Week />
       <div className="thirds homecards">
         <button className="card press stat" onClick={() => go('my-home', 'leave')}>
           <span className="cardhead"><Chip icon={Palmtree} /><h3>Leave left</h3><Icon of={ChevronRight} /></span>
@@ -83,21 +87,37 @@ function Home() {
           <span className="small soft">{latest ? `Net pay for ${latest.name}` : 'Monthly pay. No payslip yet.'}</span>
         </button>
       </div>
+      <div className={came.length ? 'thirds' : 'halves'}>
+        <Card className="pad homepad">
+          <CardHead icon={ReceiptText} title={latest ? `Where ${latest.name.split(' ')[0]}’s pay went` : 'Where your pay goes'} />
+          {latest ? <PaySplit pay={latest.pay} /> : <p className="soft">This fills in with your first payslip.</p>}
+        </Card>
+        {came.length > 0 && <Arrivals list={came} />}
+        <Card>
+          <CardHead icon={CalendarHeart} title="Coming up" />
+          <div className="rows">
+            {coming.map((c) => <div key={c.date + c.text} className="row" style={{ flexWrap: 'nowrap' }}><span className="when"><b>{dayOf(c.date)}</b>{MONTHS[parse(c.date).getUTCMonth()]!.slice(0, 3)}</span><span className="grow"><b>{c.text}</b><p>{c.note}</p></span><Icon of={c.icon} /></div>)}
+            {!coming.length && <p className="empty">Nothing yet.</p>}
+          </div>
+        </Card>
+      </div>
       <div className="halves">
         <Card>
           <CardHead icon={ListTodo} title="For you" />
           <div className="rows">
             {missing.length > 0 && <button className="row" style={{ flexWrap: 'nowrap' }} onClick={() => go('my-details')}><Chip icon={SquareUser} tone="amber" /><span className="grow"><b>Fill in your details</b><p>{missing.map((x, i) => (x === 'UAN' || !i ? x : x.toLowerCase())).join(', ')}</p></span><Icon of={ChevronRight} /></button>}
             {waiting.map((r) => <button key={r.id} className="row" style={{ flexWrap: 'nowrap' }} onClick={() => go('my-home', 'leave')}><Chip icon={Hourglass} tone="amber" /><span className="grow"><b>{spanText(r.from, r.to)}</b><p>{leaveName(s, r.type)}, waiting for HR</p></span><Icon of={ChevronRight} /></button>)}
-            {ahead.map((r) => <div key={r.id} className="row nowrap" style={{ flexWrap: 'nowrap' }}><Chip icon={Palmtree} tone="green" /><span className="grow"><b>{spanText(r.from, r.to)}</b><p>{leaveName(s, r.type)}, approved</p></span></div>)}
-            {!missing.length && !waiting.length && !ahead.length && <p className="empty">Nothing is waiting.</p>}
+            {answered.map((r) => <div key={r.id} className="row" style={{ flexWrap: 'nowrap' }}><Chip icon={Palmtree} /><span className="grow"><b>{spanText(r.from, r.to)}</b><p>{leaveName(s, r.type)}{r.remark && `. HR said: “${r.remark}”`}</p></span><LeaveTag state={r.state} /></div>)}
+            {!missing.length && !waiting.length && !answered.length && <p className="empty">Nothing is waiting.</p>}
           </div>
         </Card>
         <Card>
-          <CardHead icon={CalendarHeart} title="Next holidays" />
+          <CardHead icon={BriefcaseBusiness} title="At work" />
           <div style={{ padding: '0 24px 16px' }}>
-            {holidays.map((h) => <Pair key={h.date} name={h.name}>{weekday(h.date)}, {dayMonth(h.date)}</Pair>)}
-            {!holidays.length && <p className="soft">None listed yet.</p>}
+            <Pair name="Working hours">{s.hours.start} to {s.hours.end}</Pair>
+            <Pair name="Weekly off">{branch.weeklyOff.map((d) => DAY_NAMES[WEEKDAYS.indexOf(d)]).join(', ') || 'None'}</Pair>
+            <Pair name="Office">{[...new Set([branch.name, branch.city])].filter(Boolean).join(', ')}</Pair>
+            {!joinsLater(me) && <Pair name="Time here">{tenure(me)}</Pair>}
           </div>
         </Card>
       </div>
@@ -106,6 +126,91 @@ function Home() {
       <Panel title="Pay" open={part === 'pay'} onOpen={close}><MyPay /></Panel>
     </div>
   )
+}
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const WORKED: DayStatus[] = ['P', 'WH', 'OD']
+
+/** This week, a box for each day. */
+function Week() {
+  const s = useStore()
+  const me = useMe()
+  const start = addDays(TODAY, -parse(TODAY).getUTCDay())
+  const week = range(start, addDays(start, 6))
+  // One month at a time: a locked month is read from its own sheet.
+  const marks = new Map([...new Set(week.map((d) => d.slice(0, 7)))].flatMap((m) => { const all = monthDays(m); return row(s, me, all).map((k, i) => [all[i]!, k] as const) }))
+  return (
+    <Card>
+      <CardHead icon={CalendarDays} title="This week" />
+      <div className="week">
+        {week.map((d) => {
+          const m = marks.get(d)!
+          const [tone, icon, word]: [string, LucideIcon | null, string] =
+            WORKED.includes(m) ? ['blue', Check, m === 'P' ? 'Worked' : STATUS[m]]
+            : m === 'HD' ? ['blue', Check, 'Half-day']
+            : m === 'L' ? ['green', Palmtree, 'Leave']
+            : m === 'A' || m === 'UL' || m === 'UH' ? ['red', null, m === 'A' ? 'Absent' : 'Unpaid']
+            : m === 'WO' || m === 'H' ? ['off', Coffee, m === 'H' ? 'Holiday' : 'Off']
+            // Marks from before the month being paid aren't loaded, so say nothing about them.
+            : m === 'X' || (m === 'Q' && d < PERIOD.key) ? ['off', null, '']
+            : ['', null, d === TODAY ? 'Today' : d < TODAY ? 'Not marked' : 'Work day']
+          return <div key={d} className={`${tone} ${d === TODAY ? 'now' : ''}`} aria-current={d === TODAY ? 'date' : undefined}><span>{weekday(d)}</span><b>{dayOf(d)}</b><small>{icon && <Icon of={icon} />}{word}</small></div>
+        })}
+      </div>
+    </Card>
+  )
+}
+
+/** The latest days with an arrival time, oldest first. */
+const arrivals = (s: State, p: Person) =>
+  Object.entries(s.attendance[p.id] ?? {}).filter(([, m]) => m.status === 'P' && m.time).sort(([a], [b]) => a.localeCompare(b)).slice(-10)
+    .map(([date, m]) => ({ date, time: m.time!, late: isLate(s, m.status, m.time) }))
+
+function Arrivals({ list }: { list: ReturnType<typeof arrivals> }) {
+  const start = useStore((s) => s.hours.start)
+  const at = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
+  const gap = (t: string) => at(t) - at(start)
+  const far = Math.max(15, ...list.map((x) => Math.abs(gap(x.time))))
+  const onTime = list.filter((x) => !x.late).length
+  return (
+    <Card className="pad homepad">
+      <CardHead icon={AlarmClock} title="When you came in" />
+      <div className="arrivals" role="img" aria-label={list.map((x) => `${dayMonth(x.date)}, ${x.time}${x.late ? ', late' : ''}`).join('. ')}>
+        <span>{start}</span>
+        {list.map((x) => <div key={x.date} title={`${dayMonth(x.date)}, ${x.time}`}><i className={x.late ? 'late' : ''} style={{ top: `${50 + (gap(x.time) / far) * 40}%` }} /><small>{dayOf(x.date)}</small></div>)}
+      </div>
+      <p className="small soft">{onTime === list.length ? `On time on ${list.length === 1 ? 'the last day' : `all of the last ${days(list.length)}`}` : `On time on ${onTime} of the last ${days(list.length)}`}</p>
+    </Card>
+  )
+}
+
+/** The latest payslip as one bar: what reached the bank and what was taken off. */
+function PaySplit({ pay }: { pay: PayResult }) {
+  const parts = [
+    { name: 'To your bank', value: pay.net, colour: 'var(--blue)' }, { name: 'Provident fund', value: pay.pf, colour: 'var(--blue-mid)' }, { name: 'ESI', value: pay.esi, colour: '#5cb488' },
+    { name: 'Income tax', value: pay.tds, colour: '#3a3a3f' }, { name: 'Professional tax', value: pay.professionalTax, colour: '#e2a33c' }, { name: 'Advance paid back', value: pay.recovery, colour: '#d9786f' },
+  ].filter((p) => p.value > 0)
+  return (
+    <div className="paysplit">
+      <div className="split" aria-hidden>{parts.map((p) => <i key={p.name} style={{ flexGrow: p.value, background: p.colour }} />)}</div>
+      <div className="splitrows">{parts.map((p) => <Pair key={p.name} name={<><i style={{ background: p.colour }} />{p.name}</>}>{rupees(p.value)}</Pair>)}<Pair total name="Earned">{rupees(pay.wages + pay.reimbursement)}</Pair></div>
+    </div>
+  )
+}
+
+/** Pay day, own days off, holidays and the work anniversary, soonest first. */
+function comingUp(s: State, me: Person): { date: string; icon: LucideIcon; text: string; note: string }[] {
+  const away = (d: string) => { const n = Math.round((parse(d).getTime() - parse(TODAY).getTime()) / 864e5); return n <= 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days` }
+  const payDay = `${shiftMonth(PERIOD.key, 1)}-${String(s.payDay).padStart(2, '0')}`
+  const years = Number(TODAY.slice(0, 4)) - Number(me.since.slice(0, 4)) + (me.since.slice(5) < TODAY.slice(5) ? 1 : 0)
+  const joined = `${Number(me.since.slice(0, 4)) + years}${me.since.slice(4)}`
+  const stays = (d: string) => d >= TODAY && !(me.lastDay && d > me.lastDay)
+  return [
+    ...(onPayroll(s).includes(me) && payDay >= TODAY ? [{ date: payDay, icon: IndianRupee, text: `${PERIOD.name} pay`, note: `Due by this day. ${away(payDay)}` }] : []),
+    ...s.requests.filter((r) => r.person === me.id && r.state === 'approved' && r.to >= TODAY).map((r) => ({ date: r.from, icon: Palmtree, text: leaveName(s, r.type), note: `${spanText(r.from, r.to)}. ${away(r.from)}` })),
+    ...branchOf(s, me).holidays.filter((h) => stays(h.date)).map((h) => ({ date: h.date, icon: CalendarHeart, text: h.name, note: `${DAY_NAMES[parse(h.date).getUTCDay()]}. ${away(h.date)}` })),
+    ...(years > 0 && stays(joined) ? [{ date: joined, icon: Cake, text: 'Work anniversary', note: `${count(years, 'year')} here. ${away(joined)}` }] : []),
+  ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4)
 }
 
 /** Where they stand today, in one line. */

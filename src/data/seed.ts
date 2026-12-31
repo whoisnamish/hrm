@@ -143,6 +143,10 @@ export const seedAttendance = (): Record<string, Record<string, Mark>> => {
   mark('Rahul', 'OD', 1, 2, 17, 28)
   mark('Suresh', 'OD', 28)
   delete sheet[idOf('Priya')]!['2026-12-09']
+  ;['09:31', '09:22', '09:28', '09:18', '09:35', '09:24', '09:46', '09:21', '09:27', '09:25'].forEach((time, i) => {
+    const date = `${PERIOD.key}-${[18, 19, 21, 22, 23, 24, 26, 28, 29, 30][i]}`
+    sheet[idOf('Priya')]![date] = { status: 'P', on: date, time }
+  })
   delete sheet[idOf('Sana')]!['2026-12-22']
   for (const [name, time] of [['Aarti', '09:02'], ['Kavita', '09:10'], ['Ravi', '09:26'], ['Bhavna', '08:55']] as const)
     sheet[idOf(name)]![TODAY] = { status: 'P', on: TODAY, time }
