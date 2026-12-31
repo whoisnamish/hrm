@@ -35,47 +35,43 @@ export function Person({ id, beside }: { id: string; beside?: ReactNode }) {
         <RecordChange person={p} main={!beside} />
       </Card>
       {beside}
-      <div className="cols">
-        <div className="stack">
-          <Card className="pad">
-            <CardHead icon={IdCard} title="Details">{!editing && <span className="right"><Button icon={Pencil} onClick={() => setEditing(true)}>Edit</Button></span>}</CardHead>
-            {editing ? <EditDetails person={p} toBank={fromPay} onCancel={() => (fromPay ? back() : setEditing(false))} onSaved={() => { say('Saved'); if (fromPay) back(); else setEditing(false) }} />
-              : (
-                <>
-                  <Pair name="Date of birth">{p.details.dob ? `${fullDate(p.details.dob)}, age ${ageOn(p.details.dob, TODAY)}` : <Tag tone="amber">Missing</Tag>}</Pair>
-                  <Pair name="PAN">{mask(p.details.pan)}</Pair>
-                  <Pair name="Aadhaar">{mask(p.details.aadhaar)}</Pair>
-                  <Pair name="UAN for PF">{p.details.uan === NO_UAN ? 'Doesn’t have one yet' : groups(p.details.uan) || <Tag tone="amber">Missing</Tag>}</Pair>
-                  <Pair name="Bank account">{mask(p.details.account) || <Tag tone="red">Missing</Tag>}</Pair>
-                  <Pair name="IFSC code">{p.details.ifsc || <Tag tone="red">Missing</Tag>}</Pair>
-                  {!p.details.email && <Pair name="Email"><span className="soft">Not given</span></Pair>}
-                </>
-              )}
-          </Card>
-          <EducationCard person={p} />
-          <WorkCard person={p} />
-          <Card>
-            <CardHead icon={History} title="History"><span className="right soft small">Can’t be edited or deleted</span></CardHead>
-            <ul className="timeline">
-              {history.map((h) => (
-                <li key={h.id}><Chip icon={iconFor(h.title)} /><div className="grow"><b>{h.title}</b><p>{h.remark}</p><p className="small">{fullDate(h.when)}, {h.by}</p></div></li>
-              ))}
-            </ul>
-          </Card>
-        </div>
-        <div className="stack">
-          <Card className="deep pad">
-            <div className="cardhead"><span className="chip glass"><Icon of={Briefcase} /></span><h3>Monthly pay</h3></div>
-            <p className="key">{rupees(currentPay(p))}</p>
-            <p className="soft small" style={{ marginTop: 8 }}>{p.payLater ? `${rupees(p.payLater.pay)} from ${dayMonth(p.payLater.from)}` : p.raise ? `Was ${rupees(p.pay)} until ${p.raise.fromDay - 1} ${PERIOD.name}` : joinsLater(p) ? `Joins ${fullDate(p.since)}` : beside ? '' : `Joined ${fullDate(p.since)}. ${tenure(p)}`}</p>
-            {s.branches.length > 1 && <p className="soft small" style={{ marginTop: 16 }}>{p.branch}</p>}
-          </Card>
-          <Advance person={p} />
-          <Card className="pad">
-            <CardHead icon={KeyRound} title="Login"><span className="right"><ResetLogin person={p} /></span></CardHead>
-            <p className="soft">Signs in with {p.id} or their mobile number.</p>
-          </Card>
-        </div>
+      <div className="columns">
+        <Card className="pad">
+          <CardHead icon={IdCard} title="Details">{!editing && <span className="right"><Button icon={Pencil} onClick={() => setEditing(true)}>Edit</Button></span>}</CardHead>
+          {editing ? <EditDetails person={p} toBank={fromPay} onCancel={() => (fromPay ? back() : setEditing(false))} onSaved={() => { say('Saved'); if (fromPay) back(); else setEditing(false) }} />
+            : (
+              <>
+                <Pair name="Date of birth">{p.details.dob ? `${fullDate(p.details.dob)}, age ${ageOn(p.details.dob, TODAY)}` : <Tag tone="amber">Missing</Tag>}</Pair>
+                <Pair name="PAN">{mask(p.details.pan)}</Pair>
+                <Pair name="Aadhaar">{mask(p.details.aadhaar)}</Pair>
+                <Pair name="UAN for PF">{p.details.uan === NO_UAN ? 'Doesn’t have one yet' : groups(p.details.uan) || <Tag tone="amber">Missing</Tag>}</Pair>
+                <Pair name="Bank account">{mask(p.details.account) || <Tag tone="red">Missing</Tag>}</Pair>
+                <Pair name="IFSC code">{p.details.ifsc || <Tag tone="red">Missing</Tag>}</Pair>
+                {!p.details.email && <Pair name="Email"><span className="soft">Not given</span></Pair>}
+              </>
+            )}
+        </Card>
+        <Card className="deep pad">
+          <div className="cardhead"><span className="chip glass"><Icon of={Briefcase} /></span><h3>Monthly pay</h3></div>
+          <p className="key">{rupees(currentPay(p))}</p>
+          <p className="soft small" style={{ marginTop: 8 }}>{p.payLater ? `${rupees(p.payLater.pay)} from ${dayMonth(p.payLater.from)}` : p.raise ? `Was ${rupees(p.pay)} until ${p.raise.fromDay - 1} ${PERIOD.name}` : joinsLater(p) ? `Joins ${fullDate(p.since)}` : beside ? '' : `Joined ${fullDate(p.since)}. ${tenure(p)}`}</p>
+          {s.branches.length > 1 && <p className="soft small" style={{ marginTop: 16 }}>{p.branch}</p>}
+        </Card>
+        <Advance person={p} />
+        <Card className="pad">
+          <CardHead icon={KeyRound} title="Login"><span className="right"><ResetLogin person={p} /></span></CardHead>
+          <p className="soft">Signs in with {p.id} or their mobile number.</p>
+        </Card>
+        <EducationCard person={p} />
+        <WorkCard person={p} />
+        <Card>
+          <CardHead icon={History} title="History"><span className="right soft small">Can’t be edited or deleted</span></CardHead>
+          <ul className="timeline">
+            {history.map((h) => (
+              <li key={h.id}><Chip icon={iconFor(h.title)} /><div className="grow"><b>{h.title}</b><p>{h.remark}</p><p className="small">{fullDate(h.when)}, {h.by}</p></div></li>
+            ))}
+          </ul>
+        </Card>
       </div>
     </div>
   )

@@ -361,7 +361,7 @@ body:has(.paper-sheet) .sample { display: none; }
 
 /* ---------- People ---------- */
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.duo { --tall: max(420px, calc(100dvh - 96px)); display: grid; grid-template-columns: clamp(336px, 30%, 440px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.duo { --tall: max(420px, calc(100dvh - 98px)); display: grid; grid-template-columns: clamp(336px, 30%, 440px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .plist { display: flex; flex-direction: column; gap: 8px; height: var(--tall); padding: 16px 8px 8px; }
 .plist .tools { padding: 0 8px; }
 .plist .search { flex-basis: 100%; max-width: none; }
@@ -376,15 +376,16 @@ body:has(.paper-sheet) .sample { display: none; }
 @media (hover: hover) { .prow:hover { background: var(--fill-soft); } }
 .prow[aria-current] { background: var(--blue-tint); }
 .prow[aria-current] .tag.blue { background: #fff; }
-.pview { height: var(--tall); overflow-y: auto; border-radius: 24px; scrollbar-width: thin; container-type: inline-size; }
+.pview { height: var(--tall); overflow-y: auto; border-radius: 24px 24px 0 0; container-type: inline-size; }
 .pview > .stack { padding-bottom: 72px; animation: rise 0.2s var(--out); }
 .pview .profile { gap: 20px; padding: 20px 24px; }
 .pview .profile .avatar { width: 72px; height: 72px; font-size: 25px; }
 .pview .contact { margin-top: 10px; }
 .pview .cardhead .btn { padding: 0 16px; }
 .pview .profile .grow { min-width: 220px; }
-.pview .cols { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
-.pscroll { scrollbar-width: thin; }
+/* No scroll bars. The fade at the bottom says there is more. */
+.pscroll, .pview { scrollbar-width: none; mask: linear-gradient(#000 calc(100% - 28px), #0000); -webkit-mask: linear-gradient(#000 calc(100% - 28px), #0000); }
+.pscroll::-webkit-scrollbar, .pview::-webkit-scrollbar { display: none; }
 .pnote { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-radius: 16px; font-weight: 500; }
 .pnote.amber { background: var(--amber-tint); color: var(--amber); }
 .pnote.red { background: var(--red-tint); color: var(--red); }
@@ -393,11 +394,13 @@ body:has(.paper-sheet) .sample { display: none; }
 .pfacts dt { color: var(--soft); font-size: 14px; line-height: 20px; }
 .pfacts dd { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; }
 @container (max-width: 699px) {
-  .pview .cols { grid-template-columns: minmax(0, 1fr); }
   .pview .profile { flex-wrap: wrap; }
   .pfacts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (min-width: 960px) {
+  html:has(.wrap.fill) { scrollbar-width: none; scrollbar-gutter: auto; }
+  html:has(.wrap.fill)::-webkit-scrollbar { display: none; }
+  .pscroll { padding-bottom: 28px; }
   .wrap.fill { position: relative; max-width: 1760px; padding: 16px 24px; }
   .fill > .top { position: absolute; z-index: 1; top: 16px; right: 24px; margin: 0; }
   .fill .pagehead { align-items: center; min-height: 48px; margin: 0; padding-right: 64px; }
@@ -408,8 +411,11 @@ body:has(.paper-sheet) .sample { display: none; }
   .duo { grid-template-columns: minmax(0, 1fr); }
   .plist { height: auto; }
   .prow { scroll-margin-bottom: 140px; }
-  .pscroll { overflow: visible; }
+  .pscroll { overflow: visible; mask: none; -webkit-mask: none; }
 }
+/* Cards of any height, poured into as many even columns as fit. */
+.columns { columns: 320px; column-gap: 16px; margin-bottom: -16px; }
+.columns > * { break-inside: avoid; margin-bottom: 16px; }
 .profile { display: flex; align-items: center; gap: 24px; padding: 28px; }
 .contact { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .contact span { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 18px; background: #ffffffb3; box-shadow: inset 0 0 0 1px #1c1c1e0f; font-size: 14px; }

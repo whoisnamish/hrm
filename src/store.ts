@@ -75,7 +75,7 @@ export function makeCode(company: string, old = ''): string {
 
 export const useStore = create<State>()(persist(() => seed(), { name: 'hrm-sample', version: 3, migrate }))
 
-const change = (fn: (s: State) => void) => useStore.setState((s) => produce(s, fn))
+const change = (fn: (s: State) => void) => useStore.setState((s) => produce(s, (d) => { fn(d) }))
 const person = (s: State, id: string) => s.people.find((p) => p.id === id)!
 const log = (s: State, id: string, title: string, remark: string) =>
   s.history.unshift({ id: s.nextId++, person: id, title, remark, when: TODAY, by: (s.viewer === 'employee' && employee(s)?.name) || s.hr.name })

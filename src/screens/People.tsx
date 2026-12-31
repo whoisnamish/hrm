@@ -100,7 +100,7 @@ export function People() {
               {!shown.length && !joiners.length && <p className="empty">Nobody matches.</p>}
             </div>
           </Card>
-          {wide && open && <section className="pview" aria-label={open.name} key={open.id}>{person ? <Person id={person.id} beside={<Glance person={person} />} /> : <JoinerProfile joiner={open as Joiner} />}</section>}
+          {wide && open && <section className="pview" tabIndex={0} aria-label={open.name} key={open.id}>{person ? <Person id={person.id} beside={<Glance person={person} />} /> : <JoinerProfile joiner={open as Joiner} />}</section>}
         </div>
       )}
     </div>
