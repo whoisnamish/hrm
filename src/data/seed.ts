@@ -1,6 +1,6 @@
 /** A made-up company. No real person, number or bank account appears here. */
 import { isOff, addDays } from '@/lib/dates'
-import type { Branch, DayStatus, Extra, HistoryEntry, LeaveRequest, LeaveType, PayRules, Person, SalaryStructure } from '@/types'
+import type { Branch, DayStatus, Extra, HistoryEntry, LeaveRequest, LeaveType, Mark, PayRules, Person, SalaryStructure } from '@/types'
 
 /** The month being paid, and the day the sample is set on. */
 export const PERIOD = { key: '2026-12', name: 'December', label: 'December 2026', previous: 'November', next: 'January', days: 31 }
@@ -17,20 +17,36 @@ export const DEFAULT_RULES: PayRules = {
 }
 export const DEFAULT_STRUCTURE: SalaryStructure = { basic: 50, hra: 20 }
 
-const PEOPLE: [string, string, number, string][] = [
-  ['Aarti Joshi', 'HR manager', 32000, '2021-06-14'], ['Aditya Rao', 'Sales', 28000, '2023-02-01'],
-  ['Anita Desai', 'Operations head', 68000, '2019-04-01'], ['Arjun Mehta', 'Design', 36000, '2022-08-16'],
-  ['Bhavna Patil', 'Front desk', 18500, '2024-01-08'], ['Deepak Verma', 'Sales head', 56000, '2020-01-06'],
-  ['Farah Khan', 'Support', 24000, '2023-07-03'], ['Harish Iyer', 'Technician', 22000, '2022-11-01'],
-  ['Imran Sheikh', 'Technician', 19000, '2024-05-06'], ['Jyoti Kulkarni', 'Support', 23500, '2023-09-11'],
-  ['Karan Malhotra', 'Sales', 29000, '2022-03-01'], ['Kavita Reddy', 'Accounts', 27000, '2021-10-04'],
-  ['Lakshmi Menon', 'Stores', 20500, '2020-09-01'], ['Manoj Yadav', 'Driver', 17500, '2021-12-01'],
-  ['Neha Gupta', 'Design', 34000, '2023-01-16'], ['Pooja Sharma', 'Support', 24500, '2022-06-20'],
-  ['Priya Nair', 'Quality', 31000, '2021-03-15'], ['Rahul Bose', 'Technician', 22500, '2024-02-19'],
-  ['Ravi Kumar', 'Technician', 30000, '2019-11-04'], ['Rohan Deshmukh', 'Technician', 21500, '2026-12-05'],
-  ['Sana Shaikh', 'Sales', 26000, '2026-11-02'], ['Suresh Pawar', 'Helper', 16500, '2020-07-01'],
-  ['Tanvi Shah', 'Marketing', 33000, '2023-04-10'], ['Vikram Singh', 'Quality', 40000, '2021-01-18'],
+export const DEPARTMENTS = ['Accounts', 'Administration', 'Design', 'Operations', 'Quality', 'Sales', 'Support']
+
+/** Name, designation, department, monthly pay, joining date. */
+const PEOPLE: [string, string, string, number, string][] = [
+  ['Aarti Joshi', 'HR manager', 'Administration', 32000, '2021-06-14'],
+  ['Aditya Rao', 'Sales executive', 'Sales', 28000, '2023-02-01'],
+  ['Anita Desai', 'Operations head', 'Operations', 68000, '2019-04-01'],
+  ['Arjun Mehta', 'Designer', 'Design', 36000, '2022-08-16'],
+  ['Bhavna Patil', 'Front desk executive', 'Administration', 18500, '2024-01-08'],
+  ['Deepak Verma', 'Sales head', 'Sales', 56000, '2020-01-06'],
+  ['Farah Khan', 'Support executive', 'Support', 24000, '2023-07-03'],
+  ['Harish Iyer', 'Technician', 'Operations', 22000, '2022-11-01'],
+  ['Imran Sheikh', 'Technician', 'Operations', 19000, '2024-05-06'],
+  ['Jyoti Kulkarni', 'Support executive', 'Support', 23500, '2023-09-11'],
+  ['Karan Malhotra', 'Sales executive', 'Sales', 29000, '2022-03-01'],
+  ['Kavita Reddy', 'Accountant', 'Accounts', 27000, '2021-10-04'],
+  ['Lakshmi Menon', 'Store keeper', 'Operations', 20500, '2020-09-01'],
+  ['Manoj Yadav', 'Driver', 'Operations', 17500, '2021-12-01'],
+  ['Neha Gupta', 'Designer', 'Design', 34000, '2023-01-16'],
+  ['Pooja Sharma', 'Support executive', 'Support', 24500, '2022-06-20'],
+  ['Priya Nair', 'Quality analyst', 'Quality', 31000, '2021-03-15'],
+  ['Rahul Bose', 'Technician', 'Operations', 22500, '2024-02-19'],
+  ['Ravi Kumar', 'Technician', 'Operations', 30000, '2019-11-04'],
+  ['Rohan Deshmukh', 'Technician', 'Operations', 21500, '2026-12-05'],
+  ['Sana Shaikh', 'Sales executive', 'Sales', 26000, '2026-11-02'],
+  ['Suresh Pawar', 'Helper', 'Operations', 16500, '2020-07-01'],
+  ['Tanvi Shah', 'Marketing executive', 'Sales', 33000, '2023-04-10'],
+  ['Vikram Singh', 'Quality lead', 'Quality', 40000, '2021-01-18'],
 ]
+export const DESIGNATIONS = [...new Set(PEOPLE.map(([, d]) => d))].sort()
 
 export const seedBranches = (): Branch[] => [
   {
@@ -43,24 +59,42 @@ export const seedBranches = (): Branch[] => [
   },
 ]
 
+/**
+ * Sample ID numbers are wrong on purpose (Aadhaar fails its own check, UAN starts with 0),
+ * so none of them can belong to a real person.
+ */
+const COURSES: [string, string, string][] = [
+  ['College', 'B.Com', 'City Commerce College'], ['College', 'B.Sc', 'Riverside College'], ['School', 'Class 12', 'Hill View School'],
+  ['Higher studies', 'MBA', 'Lakeside Institute'], ['College', 'Diploma in Mechanical Engineering', 'Central Polytechnic'],
+]
+const EMPLOYERS = ['Bluebird Traders', 'Orchid Services', 'Maple Engineering', 'Sunrise Retail']
+
 export const seedPeople = (): Person[] =>
-  PEOPLE.map(([name, role, pay, since], i) => {
+  PEOPLE.map(([name, role, department, pay, since], i) => {
     const n = i + 1
+    const born = 1979 + ((n * 7) % 20)
+    const joined = Number(since.slice(0, 4))
+    const [level, course, place] = COURSES[n % COURSES.length]!
     const p: Person = {
-      id: 'EMP' + String(n).padStart(3, '0'), name, role, pay, since, branch: 'Main office', appraisalDue: n % 8 === 0,
+      id: 'EMP' + String(n).padStart(3, '0'), name, role, department, pay, since, branch: 'Main office', appraisalDue: n % 8 === 0,
+      paidBefore: since < '2026-12-01',
       details: {
-        mobile: '98200 10' + String(n).padStart(3, '0'),
+        dob: `${born}-${String((n % 12) + 1).padStart(2, '0')}-${String(((n * 5) % 27) + 1).padStart(2, '0')}`,
+        mobile: '9820010' + String(n).padStart(3, '0'),
         email: name.split(' ')[0]!.toLowerCase() + '@example.com',
         pan: 'ABCP' + name.split(' ')[1]![0] + (1000 + n) + 'K',
-        aadhaar: '4321 8765 ' + (2000 + n),
-        account: '5010 0012 ' + (3000 + n),
+        aadhaar: '01230123' + (2000 + n),
+        uan: '00000000' + (5000 + n),
+        account: '50100012' + (3000 + n),
         ifsc: 'HDFC0001234',
       },
+      education: [{ id: n, level, course, place, year: String(born + (level === 'School' ? 18 : level === 'College' ? 21 : 23)) }],
+      work: n % 3 ? [{ id: n, company: EMPLOYERS[n % EMPLOYERS.length]!, role, from: `${joined - 2}-04-01`, to: `${joined - 1}-03-31` }] : [],
     }
-    if (name === 'Rohan Deshmukh') p.joinedOn = 5
     if (name === 'Vikram Singh') p.raise = { to: 48000, fromDay: 16 }
     if (name === 'Farah Khan') p.lastDay = '2027-01-04'
     if (name === 'Sana Shaikh') Object.assign(p.details, { account: '', ifsc: '' })
+    if (name === 'Rohan Deshmukh') { p.details.uan = ''; p.education = [] }
     if (name === 'Imran Sheikh') p.advance = { owed: 20000, monthly: 8500 }
     if (name === 'Lakshmi Menon') p.advance = { owed: 6000, monthly: 2000 }
     return p
@@ -69,59 +103,41 @@ export const seedPeople = (): Person[] =>
 const idOf = (firstName: string) =>
   'EMP' + String(PEOPLE.findIndex(([n]) => n.startsWith(firstName)) + 1).padStart(3, '0')
 
-export const seedAttendance = (): Record<string, DayStatus[]> => {
+/** The register up to 30 December. The 31st, two single days and today are left to mark. */
+export const seedAttendance = (): Record<string, Record<string, Mark>> => {
   const branch = seedBranches()[0]!
-  const sheet: Record<string, DayStatus[]> = {}
-  for (const p of seedPeople())
-    sheet[p.id] = Array.from({ length: PERIOD.days }, (_, i): DayStatus => {
+  const sheet: Record<string, Record<string, Mark>> = {}
+  for (const p of seedPeople()) {
+    sheet[p.id] = {}
+    for (let i = 0; i < 30; i++) {
       const date = addDays(PERIOD.key + '-01', i)
-      if (p.joinedOn && i + 1 < p.joinedOn) return 'X'
-      if (branch.holidays.some((h) => h.date === date)) return 'H'
-      if (isOff(date, branch)) return 'WO'
-      return p.joinedOn ? 'Q' : 'P'
-    })
-  const mark = (name: string, s: DayStatus, ...days: number[]) => days.forEach((d) => (sheet[idOf(name)]![d - 1] = s))
+      if (date >= p.since && !isOff(date, branch)) sheet[p.id]![date] = { status: 'P', on: date }
+    }
+  }
+  const mark = (name: string, status: DayStatus, ...days: number[]) => days.forEach((d) => {
+    const date = `${PERIOD.key}-${String(d).padStart(2, '0')}`
+    sheet[idOf(name)]![date] = { status, on: date }
+  })
   mark('Ravi', 'HD', 2, 8, 15, 22, 29)
   mark('Bhavna', 'HD', 12)
   mark('Harish', 'HD', 19)
   mark('Pooja', 'HD', 5)
   mark('Kavita', 'A', 10)
   mark('Harish', 'A', 30)
-  mark('Arjun', 'Q', 16)
-  mark('Arjun', 'L', 17, 18)
-  mark('Priya', 'Q', 9)
-  mark('Sana', 'Q', 22)
-  mark('Tanvi', 'L', 30, 31)
-  mark('Deepak', 'L', 23, 24, 26)
-  mark('Jyoti', 'L', 24, 26)
-  mark('Manoj', 'L', 28, 29)
   mark('Neha', 'WH', 7, 8, 21, 23)
   mark('Aditya', 'WH', 11, 14)
   mark('Tanvi', 'WH', 3, 11, 18, 24)
-  mark('Kavita', 'WH', 24, 31)
+  mark('Kavita', 'WH', 24)
   mark('Karan', 'OD', 3, 4, 15, 16, 17)
   mark('Deepak', 'OD', 9, 10, 16)
   mark('Rahul', 'OD', 1, 2, 17, 28)
   mark('Suresh', 'OD', 28)
+  delete sheet[idOf('Priya')]!['2026-12-09']
+  delete sheet[idOf('Sana')]!['2026-12-22']
+  for (const [name, time] of [['Aarti', '09:02'], ['Kavita', '09:10'], ['Ravi', '09:26'], ['Bhavna', '08:55']] as const)
+    sheet[idOf(name)]![TODAY] = { status: 'P', on: TODAY, time }
   return sheet
 }
-
-/** Things the reader file couldn't settle on its own. */
-export interface Problem {
-  id: string
-  title: string
-  detail: string
-  person: string
-  /** Missing when the answer covers every unanswered day. */
-  day?: number
-  options: { label: string; status: DayStatus }[]
-}
-export const PROBLEMS: Problem[] = [
-  { id: 'unknown', person: idOf('Rohan'), title: 'The reader has an unknown ID, 0117', detail: '22 days of punches from 5 December. Rohan Deshmukh joined that day.', options: [{ label: 'It’s Rohan', status: 'P' }, { label: 'Ignore this ID', status: 'A' }] },
-  { id: 'nopunch', person: idOf('Priya'), day: 9, title: 'Priya Nair didn’t punch out on 9 December', detail: 'Punched in at 9:04 am.', options: [{ label: 'Present', status: 'P' }, { label: 'Half-day', status: 'HD' }, { label: 'Absent', status: 'A' }] },
-  { id: 'clash', person: idOf('Arjun'), day: 16, title: 'Arjun Mehta was on leave but punched in on 16 December', detail: 'Leave was approved for 16 to 18 December.', options: [{ label: 'Keep the leave', status: 'L' }, { label: 'Present', status: 'P' }] },
-  { id: 'missing', person: idOf('Sana'), day: 22, title: 'Nothing recorded for Sana Shaikh on 22 December', detail: 'No punches and no leave request.', options: [{ label: 'Work from home', status: 'WH' }, { label: 'On duty', status: 'OD' }, { label: 'Absent', status: 'A' }] },
-]
 
 export const seedExtras = (): Extra[] => [
   { id: 1, person: idOf('Anita'), type: 'TDS', amount: 4200 },
@@ -136,7 +152,7 @@ export const seedLeaveTypes = (): LeaveType[] => [
   { key: 'EL', name: 'Earned leave', days: 15 },
 ]
 
-/** The one request that also holds up December attendance. */
+/** The request that holds up December attendance until it is answered. */
 export const DECEMBER_REQUEST = 2
 export const seedRequests = (): LeaveRequest[] => [
   { id: 1, person: idOf('Karan'), type: 'CL', from: '2027-01-11', to: '2027-01-13', reason: 'Cousin’s wedding in Jaipur', state: 'waiting' },
@@ -145,6 +161,10 @@ export const seedRequests = (): LeaveRequest[] => [
   { id: 8, person: idOf('Lakshmi'), type: 'EL', from: '2027-01-06', to: '2027-01-09', reason: 'Temple visit with family', state: 'approved', used: 4 },
   { id: 9, person: idOf('Rahul'), type: 'CL', from: '2027-01-15', to: '2027-01-16', reason: 'House shifting', state: 'approved', used: 2 },
   { id: 4, person: idOf('Tanvi'), type: 'EL', from: '2026-12-30', to: '2027-01-02', reason: 'Trip home', state: 'approved', used: 4 },
+  { id: 10, person: idOf('Arjun'), type: 'CL', from: '2026-12-16', to: '2026-12-18', reason: 'Moving house', state: 'approved', used: 3 },
+  { id: 11, person: idOf('Deepak'), type: 'EL', from: '2026-12-23', to: '2026-12-26', reason: 'Family holiday', state: 'approved', used: 3 },
+  { id: 12, person: idOf('Jyoti'), type: 'CL', from: '2026-12-24', to: '2026-12-26', reason: 'Visiting parents', state: 'approved', used: 2 },
+  { id: 13, person: idOf('Manoj'), type: 'SL', from: '2026-12-28', to: '2026-12-29', reason: 'Back pain', state: 'approved', used: 2 },
   { id: 5, person: idOf('Aditya'), type: 'CL', from: '2026-12-24', to: '2026-12-24', reason: 'Long weekend', state: 'rejected', remark: 'Stock count that day' },
   { id: 6, person: idOf('Priya'), type: 'SL', from: '2026-11-12', to: '2026-11-12', reason: 'Dentist', state: 'approved', used: 1 },
   { id: 7, person: idOf('Priya'), type: 'CL', from: '2026-10-19', to: '2026-10-20', reason: 'Family visit', state: 'rejected', remark: 'Audit week. Any day after the 23rd is fine.' },
@@ -159,7 +179,7 @@ export const seedHistory = (): HistoryEntry[] => {
   const out: Omit<HistoryEntry, 'id'>[] = []
   for (const p of seedPeople()) {
     if (p.raise) out.push({ person: p.id, title: `Raise from ₹${p.pay.toLocaleString('en-IN')} to ₹${p.raise.to.toLocaleString('en-IN')}`, remark: 'Now leads the quality team. From 16 December.', when: '2026-12-14', by: HR_NAME })
-    if (p.lastDay) out.push({ person: p.id, title: 'Exit, last day 4 January', remark: 'Moving to Nagpur.', when: '2026-12-05', by: HR_NAME })
+    if (p.lastDay) out.push({ person: p.id, title: 'Resignation or exit', remark: 'Last day 4 January. Moving to Nagpur.', when: '2026-12-05', by: HR_NAME })
     if (p.since < '2026-04') out.push({ person: p.id, title: `Yearly raise to ₹${p.pay.toLocaleString('en-IN')}`, remark: 'Appraisal, April 2026.', when: '2026-04-01', by: HR_NAME })
     out.push({ person: p.id, title: 'Joined', remark: 'First record.', when: p.since, by: HR_NAME })
   }
@@ -175,9 +195,19 @@ export const EARLIER_MONTHS: { month: string; net: number; people: number }[] = 
   { month: '2026-09', net: 599300, people: 22 }, { month: '2026-10', net: 602898, people: 22 },
 ]
 
-/** What the sample Excel upload of new joiners holds. Row 3 has no PAN, on purpose. */
+/** What the sample Excel upload holds. Row 3 has no PAN, on purpose. The Aadhaar numbers are UIDAI's published test numbers. */
 export const UPLOAD_ROWS = [
-  { name: 'Gauri Naik', role: 'Technician', pay: 22000, mobile: '98200 20001', pan: 'GNAPN4410L', aadhaar: '5321 8765 3001' },
-  { name: 'Omkar Jadhav', role: 'Helper', pay: 16500, mobile: '98200 20002', pan: 'OMJPJ4411L', aadhaar: '5321 8765 3002' },
-  { name: 'Zoya Ansari', role: 'Support', pay: 23000, mobile: '98200 20003', pan: '', aadhaar: '5321 8765 3003' },
+  { name: 'Gauri Naik', role: 'Technician', department: 'Operations', dob: '1999-03-12', pay: 22000, mobile: '9820020001', pan: 'GNAPN4410L', aadhaar: '999941057058' },
+  { name: 'Omkar Jadhav', role: 'Helper', department: 'Operations', dob: '2001-08-24', pay: 16500, mobile: '9820020002', pan: 'OMJPJ4411L', aadhaar: '999971658847' },
+  { name: 'Zoya Ansari', role: 'Support executive', department: 'Support', dob: '1997-11-05', pay: 23000, mobile: '9820020003', pan: '', aadhaar: '999933119405' },
+]
+
+/** Offered while setting up a company. Tap to add, or type your own. */
+export const COMMON_DEPARTMENTS = ['Administration', 'Accounts', 'Sales', 'Marketing', 'Operations', 'Support', 'IT', 'HR']
+export const COMMON_DESIGNATIONS = ['Manager', 'Executive', 'Assistant', 'Accountant', 'Sales executive', 'Technician', 'Office assistant', 'HR manager', 'Driver', 'Helper']
+export const STATES = [
+  'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala',
+  'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura',
+  'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Andaman and Nicobar Islands', 'Chandigarh', 'Dadra and Nagar Haveli and Daman and Diu', 'Delhi',
+  'Jammu and Kashmir', 'Ladakh', 'Lakshadweep', 'Puducherry',
 ]

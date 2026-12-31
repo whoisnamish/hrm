@@ -1,16 +1,16 @@
-import { CalendarRange, Check, Hourglass, Plus, Scale, ScrollText, X } from 'lucide-react'
+import { CalendarRange, ChartColumn, Check, ChevronDown, Hourglass, Plus, Scale, ScrollText, X } from 'lucide-react'
 import { useState } from 'react'
 import { Dots } from '@/charts/charts'
-import { HR_ID, OWNER_NAME, TODAY } from '@/data/seed'
-import { addDays, dayOf, isOff, MONTHS, parse, range, spanText, WEEKDAYS, workingDays } from '@/lib/dates'
+import { PERIOD, TODAY } from '@/data/seed'
+import { addDays, dayOf, isOff, monthName, MONTHS, parse, range, spanText, WEEKDAYS, workingDays } from '@/lib/dates'
 import { capital, count, days, first } from '@/lib/format'
 import { go, useRoute } from '@/router'
 import {
-  alsoAway, approve, balance, branchOf, cancelLeave, clashes, findPerson, leaveEffect, leaveName, reject, requestLeave, requestLine, setBalance, useStore, waitingForHr, type NewLeave,
+  alsoAway, approve, balance, branchOf, cancelLeave, clashes, findPerson, hasLeft, joinsLater, leaveDays, leaveEffect, leaveName, ownerName, reject, requestLeave, requestLine, setBalance, useStore, waitingForHr, type NewLeave,
 } from '@/store'
 import type { LeaveRequest, LeaveState, Person } from '@/types'
 import { Calendar } from '@/ui/calendar'
-import { Avatar, Button, Card, CardHead, Drawer, Field, Form, PageHead, Pan, Pop, Reveal, say, Select, Switch, Tabs, Tag, Tip, useMistake } from '@/ui/kit'
+import { Avatar, Button, Card, CardHead, Drawer, Field, Form, Icon, Menu, MenuItem, PageHead, Pan, Pop, Reveal, say, Select, Switch, Tabs, Tag, Tip, useMistake } from '@/ui/kit'
 
 export const LeaveTag = ({ state, pulse }: { state: LeaveState; pulse?: boolean }) =>
   state === 'approved' ? <Tag tone="green" icon={Check} pulse={pulse}>Approved</Tag>
@@ -18,10 +18,13 @@ export const LeaveTag = ({ state, pulse }: { state: LeaveState; pulse?: boolean 
     : state === 'cancelled' ? <Tag>Cancelled</Tag>
     : <Tag tone="amber" icon={Hourglass}>Waiting</Tag>
 
+const TABS = [{ key: 'requests', name: 'Requests' }, { key: 'balances', name: 'Balances' }, { key: 'report', name: 'Report' }]
+
 export function Leave() {
   const s = useStore()
   const { route, direction } = useRoute()
-  const tab = route.part === 'balances' ? 'balances' : 'requests'
+  const tab = TABS.find((t) => t.key === route.part)?.key ?? 'requests'
+  const at = (k: string) => TABS.findIndex((t) => t.key === k)
   const n = waitingForHr(s).length
   // Requests answered on this visit stay in place, so the list doesn't jump.
   const [answered, setAnswered] = useState<number[]>([])
@@ -29,8 +32,8 @@ export function Leave() {
   return (
     <div className="stack">
       <PageHead title="Leave" text={n ? `${count(n, 'request')} waiting for you.` : 'Nothing is waiting for you.'}><NewLeaveButton onSaved={done} /></PageHead>
-      <Tabs label="Leave" value={tab} items={[{ key: 'requests', name: 'Requests' }, { key: 'balances', name: 'Balances' }]} onChange={(t) => go('leave', t === 'balances' ? t : '', '', t === 'balances' ? 1 : -1)} />
-      <div className="stage"><Pan id={tab} direction={direction}>{tab === 'balances' ? <Balances /> : <Requests answered={answered} done={done} />}</Pan></div>
+      <Tabs label="Leave" value={tab} items={TABS} onChange={(t) => go('leave', t === 'requests' ? '' : t, '', at(t) > at(tab) ? 1 : -1)} />
+      <div className="stage"><Pan id={tab} direction={direction}>{tab === 'balances' ? <Balances /> : tab === 'report' ? <Report /> : <Requests answered={answered} done={done} />}</Pan></div>
     </div>
   )
 }
@@ -79,7 +82,7 @@ function Request({ request: r, index, done }: { request: LeaveRequest; index: nu
         {r.state !== 'waiting' && (r.note || r.remark) && <p className="small soft" style={{ marginTop: 8 }}>{r.remark ? `You said: “${r.remark}”` : r.note}</p>}
       </div>
       {r.state !== 'waiting' ? <span><LeaveTag state={r.state} pulse /></span>
-        : r.person === HR_ID ? <span><Tag tone="amber" icon={Hourglass}>With {OWNER_NAME}</Tag></span>
+        : r.person === s.hr.id ? <span><Tag tone="amber" icon={Hourglass}>With {ownerName(s)}</Tag></span>
         : (
           <div className="actions">
             <Button kind="dark" icon={Check} onClick={() => { approve(r.id); done(r.id); say('Approved') }}>Approve</Button>
@@ -201,14 +204,68 @@ function BalanceCell({ person: p, type, yearly }: { person: Person; type: string
   )
 }
 
+// ---- Report
+
+/** Leave taken or booked, by person and type. Only approved leave counts. */
+function Report() {
+  const s = useStore()
+  const [month, setMonth] = useState('')
+  const [dept, setDept] = useState('')
+  const taken = s.requests.filter((r) => r.state === 'approved').flatMap((r) => leaveDays(s, r).map((d) => ({ ...d, person: r.person, type: r.type })))
+  const months = [...new Set([PERIOD.key, ...taken.map((d) => d.date.slice(0, 7))])].sort().reverse()
+  const inMonth = taken.filter((d) => d.date.startsWith(month))
+  const types = s.leaveTypes
+  const rows = s.people
+    .filter((p) => !dept || p.department === dept)
+    .map((p) => {
+      const mine = inMonth.filter((d) => d.person === p.id)
+      const paid = (type: string) => mine.filter((d) => d.type === type).reduce((n, d) => n + d.size - d.unpaid, 0)
+      return { p, types: types.map((t) => paid(t.key)), unpaid: mine.reduce((n, d) => n + d.unpaid, 0), total: mine.reduce((n, d) => n + d.size, 0) }
+    })
+    .sort((a, b) => b.total - a.total || a.p.name.localeCompare(b.p.name))
+  const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((n, r) => n + f(r), 0)
+  const show = (n: number) => n || '–'
+  return (
+    <div className="stack">
+      <div className="tools">
+        <Choice label="Month" value={month} all="All months" options={months.map((m) => ({ value: m, name: monthName(m) }))} onChange={setMonth} />
+        <Choice label="Department" value={dept} all="All departments" options={s.company.departments.map((d) => ({ value: d, name: d }))} onChange={setDept} />
+      </div>
+      <Card>
+        <CardHead icon={ChartColumn} title={month ? `Leave in ${monthName(month)}` : 'All approved leave'}><span className="right soft small">{capital(days(sum((r) => r.total)))}, {count(rows.filter((r) => r.total).length, 'person', 'people')}</span></CardHead>
+        <div className="sheetwrap" tabIndex={0} role="region" aria-label="Leave report">
+          <table className="bal money">
+            <thead><tr><th>Name</th><th className="text">Department</th>{types.map((t) => <th key={t.key}>{t.name}</th>)}<th>Unpaid</th><th>Total days</th></tr></thead>
+            <tbody>{rows.map((r) => <tr key={r.p.id}><th scope="row">{r.p.name}</th><td className="text">{r.p.department}</td>{r.types.map((n, i) => <td key={types[i]!.key}>{show(n)}</td>)}<td>{show(r.unpaid)}</td><td><b>{show(r.total)}</b></td></tr>)}</tbody>
+            {rows.length > 0 && <tfoot><tr><th scope="row">Everyone</th><td />{types.map((t, i) => <td key={t.key}>{show(sum((r) => r.types[i]!))}</td>)}<td>{show(sum((r) => r.unpaid))}</td><td>{show(sum((r) => r.total))}</td></tr></tfoot>}
+          </table>
+          {!rows.length && <p className="empty">Nobody here yet.</p>}
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+/** A filter as a white button that opens a short list. */
+export function Choice({ label, value, all, options, onChange }: { label: string; value: string; all: string; options: { value: string; name: string }[]; onChange: (v: string) => void }) {
+  return (
+    <Menu align="start" trigger={<Button kind="white" className={value ? 'on' : ''} aria-label={`${label}: ${options.find((o) => o.value === value)?.name ?? all}`}>{options.find((o) => o.value === value)?.name ?? all}<Icon of={ChevronDown} /></Button>}>
+      {[{ value: '', name: all }, ...options].map((o) => <MenuItem key={o.value} onSelect={() => onChange(o.value)}>{o.name}{o.value === value && <Icon of={Check} />}</MenuItem>)}
+    </Menu>
+  )
+}
+
 // ---- Asking for leave. The same form serves HR and the employee's phone.
 
 function NewLeaveButton({ onSaved }: { onSaved: (id: number) => void }) {
+  const s = useStore()
+  const start = s.hr.id || s.people.find((p) => !hasLeft(p))?.id
+  if (!start) return null
   return (
     <Drawer title="New leave" trigger={<Button kind="main" icon={Plus}>New leave</Button>}>
-      {(close) => <LeaveForm choosePerson person={HR_ID} send={(l) => {
-        const mine = l.person === HR_ID
-        close(); onSaved(requestLeave(l, !mine)); go('leave', '', '', -1); say(mine ? `Sent to ${OWNER_NAME}` : 'Leave added')
+      {(close) => <LeaveForm choosePerson person={start} send={(l) => {
+        const mine = l.person === s.hr.id
+        close(); onSaved(requestLeave(l, !mine)); go('leave', '', '', -1); say(mine ? `Sent to ${ownerName(s)}` : 'Leave added')
       }} />}
     </Drawer>
   )
@@ -250,14 +307,14 @@ export function LeaveForm({ person: start, choosePerson, send }: { person: strin
   }
   return (
     <Form onSend={go}>
-      {choosePerson && <Select label="Person" name="person" value={person} onChange={setPerson} options={s.people.filter((p) => !p.isNew).map((p) => ({ value: p.id, name: p.id === HR_ID ? `Me, ${p.name}` : p.name }))} />}
+      {choosePerson && <Select label="Person" name="person" value={person} onChange={setPerson} options={s.people.filter((p) => !joinsLater(p) && !hasLeft(p)).map((p) => ({ value: p.id, name: p.id === s.hr.id ? `Me, ${p.name}` : p.name }))} />}
       <Select label="Type" name="type" value={type} onChange={setType} options={[...s.leaveTypes.map((t) => ({ value: t.key, name: t.name })), { value: 'UL', name: 'Unpaid leave' }]} />
       <Calendar from={from} to={l.to} onPick={pick} branch={branch} start={TODAY} />
       <Reveal open={m.mistake?.field === 'days'}><p className="error" role="alert">{m.mistake?.text}</p></Reveal>
       <p className="calc" role="status">{line()}</p>
       <div className="line" style={{ marginTop: 8 }}><span>Half day only</span><Switch label="Half day only" on={half} onChange={(v) => { setHalf(v); setTo('') }} /></div>
       <Field label="Reason" name="reason" value={reason} onChange={setReason} placeholder="Family function" mistake={m.mistake} />
-      <div className="formend"><Button kind="dark" type="submit" wide>{choosePerson && person !== HR_ID ? 'Add leave' : 'Send'}</Button></div>
+      <div className="formend"><Button kind="dark" type="submit" wide>{choosePerson && person !== s.hr.id ? 'Add leave' : 'Send'}</Button></div>
     </Form>
   )
 }

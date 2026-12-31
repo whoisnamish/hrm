@@ -1,69 +1,65 @@
-import { CalendarCheck, CalendarDays, Check, CircleHelp, Clock3, FileSpreadsheet, Lock, LockOpen, Upload } from 'lucide-react'
+import { CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Download, Hourglass, Lock, LockOpen, LogIn, Table2 } from 'lucide-react'
 import { memo, useEffect, useState } from 'react'
 import { DayBars, Dots, Split, type DayCount } from '@/charts/charts'
-import { PERIOD, PROBLEMS } from '@/data/seed'
-import { isOff, weekday } from '@/lib/dates'
+import { PERIOD, TODAY } from '@/data/seed'
+import { dayMonth, dayOf, isOff, monthDays, monthName, shiftMonth, weekday } from '@/lib/dates'
+import { attendanceRows, fileName, saveCsv, savedText, TOTALS } from '@/lib/files'
 import { count } from '@/lib/format'
-import { go } from '@/router'
-import { answer, correctDay, decemberRequest, findPerson, importAttendance, lockAttendance, onPayroll, questionsLeft, undoAnswer, unlockAttendance, useStore } from '@/store'
-import type { DayStatus, Person } from '@/types'
-import { Avatar, Button, Card, Field, Form, Icon, PageHead, Pop, say, Tag, useMistake, CardHead } from '@/ui/kit'
-import { LeaveTag } from '@/screens/Leave'
+import { go, useRoute } from '@/router'
+import {
+  blanks, canLock, clearDay, findPerson, lockAttendance, markAllPresent, markDay, markOf, needsReason, onPayroll, openRequests, peopleIn, requestLine, row, unlockAttendance, useStore,
+} from '@/store'
+import type { DayStatus, Mark, Person } from '@/types'
+import { Avatar, Button, Card, Field, Form, Icon, PageHead, Pan, Pop, say, Tabs, Tag, useMistake, CardHead } from '@/ui/kit'
 
-export const STATUS: Record<DayStatus, string> = { P: 'Present', HD: 'Half-day', A: 'Absent', WH: 'Work from home', OD: 'On duty', L: 'Leave', WO: 'Weekly off', H: 'Holiday', Q: 'Needs an answer', X: 'Before joining' }
-const LETTER: Record<DayStatus, string> = { P: '', HD: '½', A: 'A', WH: 'W', OD: 'D', L: 'L', WO: '–', H: 'H', Q: '?', X: '' }
+export const STATUS: Record<DayStatus, string> = {
+  P: 'Present', HD: 'Half-day', A: 'Absent', WH: 'Work from home', OD: 'On duty', L: 'Leave', UL: 'Unpaid leave', UH: 'Leave, half unpaid', WO: 'Weekly off', H: 'Holiday', Q: 'Not marked', X: 'Before joining or after leaving',
+}
+const LETTER: Record<DayStatus, string> = { P: '', HD: '½', A: 'A', WH: 'W', OD: 'D', L: 'L', UL: 'U', UH: 'U', WO: '–', H: 'H', Q: '', X: '' }
 const EDITABLE: DayStatus[] = ['P', 'HD', 'A', 'WH', 'OD']
-const DAYS = Array.from({ length: PERIOD.days }, (_, i) => i + 1)
-const dateOf = (d: number) => `${PERIOD.key}-${String(d).padStart(2, '0')}`
+const DAYS = monthDays(PERIOD.key)
+const VIEWS = [{ key: 'register', name: 'Register' }, { key: 'today', name: 'Check-in today' }]
 
 export function Attendance() {
   const s = useStore()
-  const [reading, setReading] = useState(false)
-  useEffect(() => {
-    if (!reading) return
-    const t = setTimeout(() => { importAttendance(); say('24 people read') }, 750)
-    return () => clearTimeout(t)
-  }, [reading])
-
-  if (!s.imported)
+  const { route, direction } = useRoute()
+  const view = route.part === 'attendance' && route.extra === 'today' ? 'today' : 'register'
+  const people = onPayroll(s)
+  if (!s.people.length)
     return (
       <div className="stack">
-        <PageHead title="Attendance" text={`Bring in ${PERIOD.name} from the attendance reader.`} />
-        <Card className="iris drop" aria-busy={reading}>
-          <div className="paper" aria-hidden><i /><i /><i><Icon of={FileSpreadsheet} /></i></div>
-          <h2>{reading ? 'Reading 24 people' : 'Drop the reader file here'}</h2>
-          {reading ? <div className="loading"><i /></div> : (
-            <>
-              <p className="soft">Excel or CSV, straight from the machine. No need to tidy it first.</p>
-              <Button kind="main" icon={Upload} onClick={() => setReading(true)}>Choose file</Button>
-              <p className="small soft">For now, this loads a made-up December file.</p>
-            </>
-          )}
-        </Card>
+        <PageHead title="Attendance" text="The register fills up once there are people." />
+        <Card className="iris drop"><div className="paper" aria-hidden><i /><i /><i><Icon of={Table2} /></i></div><h2>Nobody to mark yet</h2><p className="soft">Add your people first. Each one gets a row here.</p><Button kind="main" onClick={() => go('people')}>Go to People</Button></Card>
       </div>
     )
-
-  const left = questionsLeft(s)
-  const people = onPayroll(s)
+  const left = blanks(s)
+  const waiting = openRequests(s)
+  const todo = [left && count(left, 'box', 'boxes') + ' to mark', waiting.length && count(waiting.length, 'leave request') + ' to answer'].filter(Boolean).join(' and ')
   return (
     <div className="stack">
-      <PageHead title="Attendance" text={s.attendanceLocked ? `${PERIOD.name} is locked for all ${people.length} people.` : left ? `${count(left, 'thing')} to answer, then lock.` : 'Everything is answered. Click any day to correct it, or lock.'}>
-        {!s.attendanceLocked && <Button kind="main" icon={Lock} disabled={left > 0} onClick={() => { lockAttendance(); say('Attendance locked'); go('month', 'extras') }}>Lock attendance</Button>}
+      <PageHead title="Attendance" text={s.attendanceLocked ? `${PERIOD.name} is locked for all ${people.length} people.` : todo ? `${todo} before ${PERIOD.name} can be locked.` : `${PERIOD.name} is complete. Lock it to work out salaries.`}>
+        {!s.attendanceLocked && <Button kind="main" icon={Lock} disabled={!canLock(s)} onClick={() => { lockAttendance(); say('Attendance locked'); go('month', 'extras') }}>Lock {PERIOD.name}</Button>}
       </PageHead>
-      {s.locked ? <Notice icon={Lock} text="Payroll is locked, so attendance can’t change." />
-        : s.attendanceLocked ? <Notice icon={Lock} text="Nobody can change a day until it’s unlocked."><Unlock /></Notice>
-        : s.unlockReason && <Notice icon={LockOpen} text={`Unlocked by Aarti Joshi. Reason: “${s.unlockReason}”`} />}
-      <div className="cols">
-        <div className="stack">
-          {!s.attendanceLocked && <Questions left={left} />}
-          <ByDay />
-        </div>
-        <div className="stack">
-          <Summary />
-          <HalfDays />
-        </div>
-      </div>
+      {s.locked ? <Notice icon={Lock} text={`Payroll is locked, so ${PERIOD.name} attendance can’t change.`} />
+        : s.attendanceLocked ? <Notice icon={Lock} text={`Nobody can change ${PERIOD.name} until it’s unlocked.`}><Unlock /></Notice>
+        : s.unlockReason && <Notice icon={LockOpen} text={`Unlocked by ${s.hr.name}. Reason: “${s.unlockReason}”`} />}
+      <Tabs label="Attendance" value={view} items={VIEWS} onChange={(k) => go('month', 'attendance', k === 'today' ? k : '', k === 'today' ? 1 : -1)} />
+      <div className="stage"><Pan id={view} direction={direction}>{view === 'today' ? <Today /> : <Register />}</Pan></div>
+    </div>
+  )
+}
+
+function Register() {
+  const s = useStore()
+  const waiting = openRequests(s)
+  return (
+    <div className="stack">
+      {waiting.map((r) => <Notice key={r.id} icon={Hourglass} text={`${findPerson(s, r.person).name} is waiting for an answer: ${requestLine(s, r)}.`}><Button onClick={() => go('leave')}>See request</Button></Notice>)}
       <Sheet />
+      <div className="cols">
+        <ByDay />
+        <div className="stack"><Summary /><HalfDays /></div>
+      </div>
     </div>
   )
 }
@@ -76,7 +72,7 @@ function Unlock() {
   const [why, setWhy] = useState('')
   const m = useMistake()
   return (
-    <Pop title="Unlock December?" text="Salaries will be worked out again." trigger={<Button icon={LockOpen}>Unlock</Button>}>
+    <Pop title={`Unlock ${PERIOD.name}?`} text="Salaries will be worked out again." trigger={<Button icon={LockOpen}>Unlock</Button>}>
       {(close) => (
         <Form onSend={() => { if (!why.trim()) return m.fail('why', 'Give a reason. It’s kept in the history.'); close(); unlockAttendance(why.trim()); say('Attendance unlocked') }}>
           <Field label="Reason" name="why" value={why} onChange={setWhy} mistake={m.mistake} placeholder="Wrong day for Kavita" />
@@ -87,40 +83,72 @@ function Unlock() {
   )
 }
 
-function Questions({ left }: { left: number }) {
+// ---- Today
+
+/** The only place where today is marked. From tomorrow, the register can correct it. */
+function Today() {
   const s = useStore()
-  const request = decemberRequest(s)
+  const list = peopleIn(s, [TODAY]).map((p) => ({ p, status: row(s, p, [TODAY])[0]!, mark: markOf(s, p.id, TODAY) }))
+  const working = list.filter((x) => x.status !== 'WO' && x.status !== 'H')
+  const here = working.filter((x) => ['P', 'HD', 'WH', 'OD'].includes(x.status)).sort((a, b) => (b.mark?.time ?? '').localeCompare(a.mark?.time ?? ''))
+  const waiting = working.filter((x) => x.status === 'Q')
+  const away = working.filter((x) => ['L', 'UL', 'UH', 'A'].includes(x.status))
+  if (!working.length) return <Card><p className="empty">{dayMonth(TODAY)} is a day off.</p></Card>
+  const line = ({ p, status, mark }: (typeof list)[number]) => (
+    <div className="row" key={p.id} style={{ flexWrap: 'nowrap' }}>
+      <Avatar name={p.name} />
+      <div className="grow"><b>{p.name}</b><p>{status === 'Q' ? p.role : [status === 'P' ? '' : STATUS[status], mark?.time && `In at ${mark.time}`].filter(Boolean).join('. ') || STATUS[status]}</p></div>
+      {(EDITABLE.includes(status) || status === 'Q') && <CheckIn person={p} status={status} mark={mark} />}
+    </div>
+  )
   return (
-    <Card>
-      <CardHead icon={CircleHelp} title="From the reader file">
-        <span className="right">{left ? <Tag tone="amber">{left} left</Tag> : <Tag tone="green" icon={Check} pulse>All answered</Tag>}</span>
-      </CardHead>
-      <div className="rows enter">
-        {PROBLEMS.map((q, i) => {
-          const chosen = s.answers[q.id]
-          return (
-            <div className="row" key={q.id} style={{ '--i': i } as React.CSSProperties}>
-              <Avatar name={findPerson(s, q.person).name} />
-              <div className="grow"><b>{q.title}</b><p>{q.detail}</p></div>
-              {chosen === undefined ? (
-                <div className="actions">{q.options.map((o, n) => <Button key={o.label} onClick={() => answer(q.id, n)}>{o.label}</Button>)}</div>
-              ) : (
-                <div className="actions" style={{ alignItems: 'center' }}><Tag tone="green" icon={Check} pulse>{q.options[chosen]!.label}</Tag><button className="link" onClick={() => undoAnswer(q.id)}>Undo</button></div>
-              )}
-            </div>
-          )
-        })}
-        {request && (
-          <div className="row" style={{ '--i': 4 } as React.CSSProperties}>
-            <Avatar name="Harish Iyer" />
-            <div className="grow"><b>Harish Iyer was absent on 30 December</b><p>{request.state === 'waiting' ? 'Their leave request for that day is still waiting.' : 'Their leave request has been answered.'}</p></div>
-            {request.state === 'waiting' ? <Button onClick={() => go('leave')}>See request</Button> : <LeaveTag state={request.state} />}
-          </div>
-        )}
+    <div className="cols">
+      <Card>
+        <CardHead icon={LogIn} title="Not marked yet"><span className="right">{waiting.length ? <Tag tone="amber">{waiting.length}</Tag> : <Tag tone="green" icon={Check}>Everyone</Tag>}</span></CardHead>
+        <div className="rows">{waiting.map(line)}{!waiting.length && <p className="empty">Everyone is marked for {dayMonth(TODAY)}.</p>}</div>
+      </Card>
+      <div className="stack">
+        <Card className="deep pad">
+          <div className="cardhead"><span className="chip glass"><Icon of={CalendarCheck} /></span><h3>{weekday(TODAY)}, {dayMonth(TODAY)}</h3></div>
+          <p className="key">{here.length} of {working.length}</p>
+          <p className="soft small" style={{ marginTop: 8 }}>checked in. {count(away.length, 'person', 'people')} away.</p>
+        </Card>
+        {here.length > 0 && <Card><CardHead icon={Check} title="Checked in" /><div className="rows">{here.map(line)}</div></Card>}
+        {away.length > 0 && <Card><CardHead icon={CalendarDays} title="Away" /><div className="rows">{away.map(line)}</div></Card>}
       </div>
-    </Card>
+    </div>
   )
 }
+
+const clock = () => new Date().toTimeString().slice(0, 5)
+
+function CheckIn({ person: p, status, mark }: { person: Person; status: DayStatus; mark?: Mark }) {
+  const [pick, setPick] = useState<DayStatus>('P')
+  const [time, setTime] = useState('')
+  const m = useMistake()
+  return (
+    <Pop title={p.name} onOpen={(o) => { if (o) { setPick(mark ? status : 'P'); setTime(mark ? (mark.time ?? '') : clock()); m.clear() } }} trigger={<Button>{mark ? 'Change' : 'Check in'}</Button>}>
+      {(close) => (
+        <Form onSend={() => {
+          if (pick !== 'A' && time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return m.fail('time', 'Enter a time, such as 09:15.')
+          close(); markDay(p.id, TODAY, pick, '', pick === 'A' ? '' : time); say(pick === 'A' ? 'Marked absent' : 'Checked in')
+        }}>
+          <Statuses value={pick} onPick={setPick} />
+          {pick !== 'A' && <Field label="Arrival time" name="time" type="time" value={time} onChange={setTime} mistake={m.mistake} />}
+          <div className="formend">{mark && <Button onClick={() => { close(); clearDay(p.id, TODAY); say('Cleared') }}>Clear</Button>}<Button kind="dark" type="submit">Save</Button></div>
+        </Form>
+      )}
+    </Pop>
+  )
+}
+
+const Statuses = ({ value, onPick }: { value?: DayStatus; onPick: (k: DayStatus) => void }) => (
+  <div role="radiogroup" aria-label="Status" className="statuses">
+    {EDITABLE.map((k) => <button key={k} type="button" role="radio" aria-checked={value === k} className="option" onClick={() => onPick(k)}><span className={`cell ${k}`} aria-hidden>{LETTER[k]}</span>{STATUS[k]}</button>)}
+  </div>
+)
+
+// ---- The month at a glance
 
 const Key = ({ colour, children }: { colour: string; children: React.ReactNode }) => <span><i style={{ background: colour }} />{children}</span>
 
@@ -128,15 +156,15 @@ function ByDay() {
   const s = useStore()
   const people = onPayroll(s)
   const branch = s.branches[0]!
-  const days: DayCount[] = DAYS.map((day) => {
-    const marks = people.map((p) => s.attendance[p.id]![day - 1]!)
+  const sheets = people.map((p) => row(s, p, DAYS))
+  const days: DayCount[] = DAYS.map((date, i) => {
+    const marks = sheets.map((r) => r[i]!)
     const n = (...l: DayStatus[]) => marks.filter((m) => l.includes(m)).length
-    const date = dateOf(day)
-    return { day, weekday: weekday(date), office: n('P', 'HD', 'Q'), elsewhere: n('WH', 'OD'), away: n('A', 'L'), closed: isOff(date, branch) ? (branch.holidays.find((h) => h.date === date)?.name ?? 'Weekly off') : '' }
+    return { day: i + 1, weekday: weekday(date), office: n('P', 'HD'), elsewhere: n('WH', 'OD'), away: n('A', 'L', 'UL', 'UH'), closed: isOff(date, branch) ? (branch.holidays.find((h) => h.date === date)?.name ?? 'Weekly off') : '' }
   })
   return (
     <Card>
-      <CardHead icon={CalendarDays} title="Who came in">
+      <CardHead icon={CalendarDays} title={`Who came in, ${PERIOD.name}`}>
         <span className="legend right"><Key colour="#2563eb">In office</Key><Key colour="#93b6f8">Home or on duty</Key><Key colour="#3a3a3f">Away</Key></span>
       </CardHead>
       <div style={{ padding: '8px 24px 20px' }}><DayBars days={days} people={people.length} /></div>
@@ -146,18 +174,18 @@ function ByDay() {
 
 function Summary() {
   const s = useStore()
-  const all = onPayroll(s).flatMap((p) => s.attendance[p.id]!).filter((d) => !'WO H X'.split(' ').includes(d))
+  const all = onPayroll(s).flatMap((p) => row(s, p, DAYS)).filter((d) => !'WO H X Q'.split(' ').includes(d))
   const n = (...l: DayStatus[]) => all.filter((d) => l.includes(d)).length
-  const worked = n('P', 'WH', 'OD', 'Q') + n('HD') / 2
+  const worked = n('P', 'WH', 'OD') + n('HD') / 2
   return (
     <Card className="deep pad">
       <div className="cardhead"><span className="chip glass"><Icon of={CalendarCheck} /></span><h3>Attendance</h3></div>
-      <p className="key">{((worked / all.length) * 100).toFixed(1)}%</p>
-      <p className="soft small" style={{ margin: '8px 0 24px' }}>of {all.length} working days</p>
+      <p className="key">{((worked / (all.length || 1)) * 100).toFixed(1)}%</p>
+      <p className="soft small" style={{ margin: '8px 0 24px' }}>of {all.length} marked days in {PERIOD.name}</p>
       <Split light parts={[
-        { name: 'Worked', value: n('P', 'WH', 'OD', 'Q'), shown: n('P', 'WH', 'OD', 'Q'), colour: '#fff' },
+        { name: 'Worked', value: n('P', 'WH', 'OD'), shown: n('P', 'WH', 'OD'), colour: '#fff' },
         { name: 'Half-days', value: n('HD') * 3, shown: n('HD'), colour: '#ffffffa6' },
-        { name: 'Leave', value: n('L') * 3, shown: n('L'), colour: '#ffffff70' },
+        { name: 'Leave', value: n('L', 'UL', 'UH') * 3, shown: n('L', 'UL', 'UH'), colour: '#ffffff70' },
         { name: 'Absent', value: n('A') * 3, shown: n('A'), colour: '#ffffff45' },
       ]} />
     </Card>
@@ -166,7 +194,7 @@ function Summary() {
 
 function HalfDays() {
   const s = useStore()
-  const list = onPayroll(s).map((p) => ({ p, n: s.attendance[p.id]!.filter((d) => d === 'HD').length })).filter((x) => x.n).sort((a, b) => b.n - a.n)
+  const list = onPayroll(s).map((p) => ({ p, n: row(s, p, DAYS).filter((d) => d === 'HD').length })).filter((x) => x.n).sort((a, b) => b.n - a.n)
   const free = s.rules.freeHalfDays
   return (
     <Card>
@@ -185,66 +213,115 @@ function HalfDays() {
   )
 }
 
+// ---- The register
+
 function Sheet() {
   const s = useStore()
+  const [month, setMonth] = useState(PERIOD.key)
+  const dates = monthDays(month)
+  const people = peopleIn(s, dates)
+  const rows = people.map((p) => row(s, p, dates))
+  const locked = s.attendanceLocked && month === PERIOD.key
+  const branch = s.branches[0]!
   return (
     <Card>
-      <CardHead title={`${PERIOD.name}, day by day`} />
-      <div className="sheetwrap" tabIndex={0} role="region" aria-label="Attendance sheet">
+      <CardHead icon={Table2} title={monthName(month)}>
+        <span className="actions right">
+          <Button icon={ChevronLeft} aria-label="Earlier month" disabled={month <= PERIOD.key} onClick={() => setMonth(shiftMonth(month, -1))} />
+          <Button icon={ChevronRight} aria-label="Later month" disabled={month >= TODAY.slice(0, 7)} onClick={() => setMonth(shiftMonth(month, 1))} />
+          <Button icon={Download} onClick={() => { saveCsv(fileName('attendance', monthName(month)), attendanceRows(s, people, dates)); say(savedText('Attendance')) }}>Export CSV</Button>
+        </span>
+      </CardHead>
+      {!locked && <p className="soft small" style={{ padding: '0 24px 12px' }}>Click a box to mark it, or a date to mark everyone left that day as present.{month === TODAY.slice(0, 7) && ' Today is marked under Check-in.'}</p>}
+      <div className="sheetwrap" tabIndex={0} role="region" aria-label="Attendance register">
         <table className="sheet">
-          <thead><tr><th className="who">Name</th>{DAYS.map((d) => <th key={d}>{weekday(dateOf(d))[0]}<br />{d}</th>)}</tr></thead>
-          <tbody>{onPayroll(s).map((p) => <SheetRow key={p.id} person={p} days={s.attendance[p.id]!} corrections={s.corrections} locked={s.attendanceLocked} />)}</tbody>
+          <thead>
+            <tr>
+              <th className="who">Name</th>
+              {dates.map((d, i) => {
+                const open = rows.filter((r) => r[i] === 'Q').length
+                const label = <>{weekday(d)[0]}<br />{dayOf(d)}</>
+                return <th key={d} className={isOff(d, branch) ? 'off' : ''}>{open && !locked && d < TODAY ? <DayHead date={d} open={open}>{label}</DayHead> : label}</th>
+              })}
+              {TOTALS.map((t) => <th key={t.name} className="sum">{t.name}</th>)}
+            </tr>
+          </thead>
+          <tbody>{people.map((p, i) => <SheetRow key={p.id} person={p} dates={dates} row={rows[i]!} marks={s.attendance[p.id]} locked={locked} />)}</tbody>
         </table>
       </div>
       <div className="legend" style={{ padding: '4px 24px 20px' }}>
-        {(['P', 'HD', 'A', 'L', 'WH', 'OD', 'WO', 'H'] as DayStatus[]).map((k) => <span key={k}><span className={`cell ${k}`} aria-hidden>{LETTER[k]}</span>{STATUS[k]}</span>)}
+        {(['P', 'HD', 'A', 'L', 'UL', 'WH', 'OD', 'WO', 'H', 'Q'] as DayStatus[]).map((k) => <span key={k}><span className={`cell ${k}`} aria-hidden>{LETTER[k]}</span>{STATUS[k]}</span>)}
         <span><span className="cell fixed" aria-hidden />Corrected</span>
       </div>
     </Card>
   )
 }
 
-const SheetRow = memo(function SheetRow({ person, days, corrections, locked }: { person: Person; days: DayStatus[]; corrections: Record<string, string>; locked: boolean }) {
+function DayHead({ date, open, children }: { date: string; open: number; children: React.ReactNode }) {
+  return (
+    <Pop align="center" title={`${weekday(date)}, ${dayMonth(date)}`} text={`${count(open, 'person isn’t', 'people aren’t')} marked. Boxes already marked stay as they are.`} trigger={<button className="dayhead press" aria-label={`${dayMonth(date)}, ${open} not marked`}>{children}</button>}>
+      {(close) => <div className="formend"><Button kind="dark" icon={Check} onClick={() => { close(); markAllPresent(date); say(`${open} marked present`) }}>Mark {open} present</Button></div>}
+    </Pop>
+  )
+}
+
+type RowProps = { person: Person; dates: string[]; row: DayStatus[]; marks?: Record<string, Mark>; locked: boolean }
+const SheetRow = memo(function SheetRow({ person, dates, row, marks, locked }: RowProps) {
   return (
     <tr>
       <th className="who" scope="row"><span><Avatar name={person.name} size="s" />{person.name}</span></th>
-      {days.map((v, i) => (
-        <td key={i}>
-          {v !== 'X' && (locked || !EDITABLE.includes(v)
-            ? <span className={`cell ${v} ${corrections[`${person.id}-${i + 1}`] ? 'fixed' : ''}`} role="img" aria-label={`${i + 1} ${PERIOD.name}, ${STATUS[v]}`}>{LETTER[v]}</span>
-            : <Day person={person} day={i + 1} status={v} why={corrections[`${person.id}-${i + 1}`]} />)}
-        </td>
-      ))}
+      {row.map((v, i) => {
+        const date = dates[i]!, mark = marks?.[date]
+        const fixed = mark?.changes ? 'fixed' : ''
+        if (v === 'X') return <td key={date} />
+        const open = !locked && date < TODAY && (EDITABLE.includes(v) || v === 'Q')
+        return (
+          <td key={date}>
+            {open ? <Day person={person} date={date} status={v} mark={mark} />
+              : date > TODAY && v === 'Q' ? null
+              : <span className={`cell ${v} ${fixed}`} role="img" aria-label={`${dayMonth(date)}, ${STATUS[v]}`}>{LETTER[v]}</span>}
+          </td>
+        )
+      })}
+      {TOTALS.map((t) => <td key={t.name} className="sum">{t.count(row) || '–'}</td>)}
     </tr>
   )
-})
+}, (a, b) => a.person === b.person && a.marks === b.marks && a.locked === b.locked && a.row.length === b.row.length && a.dates[0] === b.dates[0] && a.row.every((v, i) => v === b.row[i]))
 
-function Day({ person, day, status, why = '' }: { person: Person; day: number; status: DayStatus; why?: string }) {
+function Day({ person, date, status, mark }: { person: Person; date: string; status: DayStatus; mark?: Mark }) {
   const [open, setOpen] = useState(false)
-  const button = <button className={`cell ${status} ${why ? 'fixed' : ''}`} aria-label={`${person.name}, ${day} ${PERIOD.name}, ${STATUS[status]}`} onClick={open ? undefined : () => setOpen(true)}>{LETTER[status]}</button>
-  // 744 cells: the pop-up is only built for the one that was clicked.
-  return open ? <DayForm {...{ button, person, day, status, why, onDone: () => setOpen(false) }} /> : button
+  const button = <button className={`cell ${status} ${mark?.changes ? 'fixed' : ''}`} aria-label={`${person.name}, ${dayMonth(date)}, ${STATUS[status]}`} onClick={open ? undefined : () => setOpen(true)}>{LETTER[status]}</button>
+  // Hundreds of cells: the pop-up is only built for the one that was clicked.
+  return open ? <DayForm {...{ button, person, date, status, mark, onDone: () => setOpen(false) }} /> : button
 }
 
-function DayForm({ button, person, day, status, why, onDone }: { button: React.ReactNode; person: Person; day: number; status: DayStatus; why: string; onDone: () => void }) {
+function DayForm({ button, person, date, status, mark, onDone }: { button: React.ReactNode; person: Person; date: string; status: DayStatus; mark?: Mark; onDone: () => void }) {
   const [open, setOpen] = useState(true)
   const [pick, setPick] = useState(status)
-  const [text, setText] = useState(why)
+  const [text, setText] = useState('')
   const m = useMistake()
+  const strict = needsReason(mark)
   useEffect(() => {
     if (open) return
     const t = setTimeout(onDone, 180)
     return () => clearTimeout(t)
   }, [open, onDone])
+  const save = (k: DayStatus, why = '') => { setOpen(false); if (k !== status) markDay(person.id, date, k, why, mark?.time) }
   return (
-    <Pop open={open} onOpen={setOpen} align="center" title={`${person.name}, ${day} ${PERIOD.name}`} trigger={button}>
-      <Form onSend={() => { if (!text.trim()) return m.fail('why', 'Add a few words, so the record explains itself.'); correctDay(person.id, day, pick, text.trim()); setOpen(false); say('Day corrected') }}>
-        <div role="radiogroup" aria-label="Status" className="statuses">
-          {EDITABLE.map((k) => <button key={k} type="button" role="radio" aria-checked={pick === k} className="option" onClick={() => setPick(k)}><span className={`cell ${k}`} aria-hidden>{LETTER[k]}</span>{STATUS[k]}</button>)}
-        </div>
-        <Field label="Why" name="why" value={text} onChange={setText} mistake={m.mistake} placeholder="Forgot to punch in" />
-        <div className="formend"><Button kind="dark" type="submit">Save</Button></div>
-      </Form>
+    <Pop open={open} onOpen={setOpen} align="center" title={`${person.name}, ${dayMonth(date)}`} trigger={button}>
+      {mark?.changes?.map((c, i) => <p className="small soft" key={i} style={{ marginTop: 4 }}>Was {STATUS[c.from].toLowerCase()} until {dayMonth(c.when)}. {c.by}: “{c.why}”</p>)}
+      {strict ? (
+        <Form onSend={() => { if (pick === status) return setOpen(false); if (!text.trim()) return m.fail('why', 'Add a few words, so the record explains itself.'); save(pick, text.trim()); say('Day corrected') }}>
+          <Statuses value={pick} onPick={setPick} />
+          <Field label="Why it changes" name="why" value={text} onChange={setText} mistake={m.mistake} placeholder="Forgot to tell HR" />
+          <div className="formend"><Button kind="dark" type="submit">Save</Button></div>
+        </Form>
+      ) : (
+        <>
+          <Statuses value={mark && status} onPick={(k) => save(k)} />
+          {mark && <div className="formend"><Button onClick={() => { setOpen(false); clearDay(person.id, date) }}>Clear</Button></div>}
+        </>
+      )}
     </Pop>
   )
 }

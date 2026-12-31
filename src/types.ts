@@ -1,5 +1,19 @@
-/** One person's status on one day. Q still needs an answer; X is before joining. */
-export type DayStatus = 'P' | 'HD' | 'A' | 'WH' | 'OD' | 'L' | 'WO' | 'H' | 'Q' | 'X'
+/**
+ * One person's status on one day. Q is not marked yet; X is before joining or after leaving.
+ * UL is a day of unpaid leave, UH a day with half of it unpaid.
+ */
+export type DayStatus = 'P' | 'HD' | 'A' | 'WH' | 'OD' | 'L' | 'UL' | 'UH' | 'WO' | 'H' | 'Q' | 'X'
+
+/** What HR wrote in the register. Offs, holidays and leave are worked out, never stored here. */
+export interface Mark {
+  status: DayStatus
+  /** The day it was written. Changing it on a later day needs a reason. */
+  on: string
+  /** Arrival time, as 09:04. */
+  time?: string
+  /** Earlier values, oldest first, with why each was changed. */
+  changes?: { from: DayStatus; why: string; when: string; by: string }[]
+}
 
 export type ExtraType = 'Incentive' | 'Arrears' | 'Reimbursement' | 'TDS' | 'Advance recovery'
 
@@ -32,18 +46,26 @@ export interface SalaryStructure {
 }
 
 export interface Details {
+  dob: string
   mobile: string
   email: string
   pan: string
   aadhaar: string
+  /** Empty until known. NO_UAN when they don't have one yet. */
+  uan: string
   account: string
   ifsc: string
 }
 
+export interface Education { id: number; level: string; course: string; place: string; year: string }
+export interface Work { id: number; company: string; role: string; from: string; to: string }
+
 export interface Person {
   id: string
   name: string
+  /** Designation. */
   role: string
+  department: string
   /** Monthly pay at the start of the month being paid. */
   pay: number
   /** A raise inside the month being paid. */
@@ -51,14 +73,15 @@ export interface Person {
   /** Pay after the month being paid, when it differs. */
   payNow?: number
   payLater?: { pay: number; from: string }
-  /** Day of the month they joined, when it was this month. */
-  joinedOn?: number
   since: string
-  isNew?: boolean
+  /** Was on last month's payroll. Only the sample has an earlier month. */
+  paidBefore?: boolean
   lastDay?: string
   branch: string
   appraisalDue?: boolean
   details: Details
+  education: Education[]
+  work: Work[]
   advance?: { owed: number; monthly: number }
 }
 
@@ -77,8 +100,6 @@ export interface LeaveRequest {
   used?: number
   remark?: string
   note?: string
-  /** What the attendance sheet held before approval, to put back on cancel. */
-  before?: { day: number; status: DayStatus }[]
 }
 
 export interface LeaveType {
@@ -118,8 +139,13 @@ export interface PayResult {
   chargedHalfDays: number
   leaveUsed: number
   absent: number
-  beforeJoining: number
+  unpaidLeave: number
+  notEmployed: number
   earned: number
+  /** The parts of earned. They always add up to it. */
+  basic: number
+  hra: number
+  special: number
   incentive: number
   arrears: number
   reimbursement: number

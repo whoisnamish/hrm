@@ -79,3 +79,13 @@ describe('deductions', () => {
 it('takes at most half of final pay for an advance', () => {
   expect(calculateFinalPay(24000, 4, 31, 10000)).toEqual({ earned: 3097, recovered: 1548, net: 1549 })
 })
+
+it('splits pay into parts that always add up', () => {
+  for (const monthly of [16500, 21501, 33333, 47999])
+    for (const [basic, hra] of [[50, 20], [33, 33], [55, 45], [100, 0]]) {
+      const r = calculatePay({ monthly: monthly!, days: [...Array(29).fill('P'), 'A', 'UH'], extras: [], rules: DEFAULT_RULES, structure: { basic: basic!, hra: hra! }, earnedLeave: 0 })
+      expect(r.basic + r.hra + r.special).toBe(r.earned)
+      expect(Math.min(r.basic, r.hra, r.special)).toBeGreaterThanOrEqual(0)
+      expect(r.paidDays).toBe(29.5)
+    }
+})

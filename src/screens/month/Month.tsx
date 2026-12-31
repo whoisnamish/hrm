@@ -29,13 +29,14 @@ export function useStep(): Step {
 
 export function MonthTop() {
   const s = useStore()
-  const past = PAST[useRoute((r) => r.route.part)]
+  const part = useRoute((r) => r.route.part)
+  const past = s.sample ? PAST[part] : undefined
   const n = past ? 4 : stepsDone(s).filter(Boolean).length
   return (
     <>
       <Menu align="start" trigger={<button className="monthbtn press"><span className="h1">{past ? `${past.name} 2026` : PERIOD.label}</span><Icon of={ChevronDown} /></button>}>
         <MenuItem onSelect={() => go('month', '', '', 1)}>{PERIOD.label}</MenuItem>
-        {Object.entries(PAST).map(([k, m]) => <MenuItem key={k} onSelect={() => go('month', k, '', -1)}>{m.name} 2026<Icon of={Lock} /></MenuItem>)}
+        {s.sample && Object.entries(PAST).map(([k, m]) => <MenuItem key={k} onSelect={() => go('month', k, '', -1)}>{m.name} 2026<Icon of={Lock} /></MenuItem>)}
       </Menu>
       <span className="tag" style={{ background: '#fff' }}>{n} of 4 done</span>
     </>
@@ -46,7 +47,7 @@ export function Month() {
   const s = useStore()
   const { route, direction } = useRoute()
   const step = useStep()
-  const past = PAST[route.part]
+  const past = s.sample ? PAST[route.part] : undefined
   if (past) return <Pan id={past.name} direction={direction}><PastMonth {...past} /></Pan>
   const done = stepsDone(s)
   const View = LOOK[step].view

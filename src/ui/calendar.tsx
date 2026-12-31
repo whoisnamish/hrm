@@ -11,9 +11,11 @@ interface Props {
   /** Greys out the days this branch is closed. */
   branch?: Branch
   start?: string
+  /** First and last year to choose from, for dates long ago. */
+  years?: [number, number]
 }
 
-export function Calendar({ from, to, onPick, branch, start }: Props) {
+export function Calendar({ from, to, onPick, branch, start, years }: Props) {
   const [month, setMonth] = useState((from || start || '2027-01-01').slice(0, 7))
   const firstDay = month + '-01'
   const year = Number(month.slice(0, 4))
@@ -24,7 +26,12 @@ export function Calendar({ from, to, onPick, branch, start }: Props) {
     <div className="cal">
       <div className="calhead">
         <Button icon={ChevronLeft} aria-label="Earlier month" onClick={() => shift(-1)} style={{ background: 'none' }} />
-        <span aria-live="polite">{MONTHS[m]} {year}</span>
+        {years ? (
+          <span className="calpick">
+            <select aria-label="Month" value={m} onChange={(e) => shift(Number(e.target.value) - m)}>{MONTHS.map((n, i) => <option key={n} value={i}>{n}</option>)}</select>
+            <select aria-label="Year" value={year} onChange={(e) => shift((Number(e.target.value) - year) * 12)}>{Array.from({ length: years[1] - years[0] + 1 }, (_, i) => years[1] - i).map((y) => <option key={y}>{y}</option>)}</select>
+          </span>
+        ) : <span aria-live="polite">{MONTHS[m]} {year}</span>}
         <Button icon={ChevronRight} aria-label="Later month" onClick={() => shift(1)} style={{ background: 'none' }} />
       </div>
       <div className="calgrid">
@@ -43,15 +50,15 @@ export function Calendar({ from, to, onPick, branch, start }: Props) {
   )
 }
 
-export function DateField({ label, name, value, onChange, mistake }: { label: string; name: string; value: string; onChange: (v: string) => void; mistake?: Mistake | null }) {
+export function DateField({ label, name, value, onChange, mistake, years, start, hint }: { label: string; name: string; value: string; onChange: (v: string) => void; mistake?: Mistake | null; years?: [number, number]; start?: string; hint?: string }) {
   const bad = mistake?.field === name
   return (
     <div className="field">
       <span className="label">{label}</span>
-      <Pop align="start" trigger={<button type="button" className={`input ${bad ? 'bad' : ''}`} aria-label={`${label}, ${value ? fullDate(value) : 'not chosen'}`}>{value ? fullDate(value) : 'Choose a day'}<CalendarDays className="icon" aria-hidden /></button>}>
-        {(close) => <div style={{ marginTop: -16 }}><Calendar from={value} to={value} onPick={(d) => { onChange(d); close() }} /></div>}
+      <Pop align="start" trigger={<button type="button" className={`input date ${bad ? 'bad' : ''}`} aria-label={`${label}, ${value ? fullDate(value) : 'not chosen'}`}>{value ? fullDate(value) : 'Choose'}<CalendarDays className="icon" aria-hidden /></button>}>
+        {(close) => <div style={{ marginTop: -16 }}><Calendar from={value} to={value} years={years} start={start} onPick={(d) => { onChange(d); close() }} /></div>}
       </Pop>
-      {bad && <p className="error" role="alert">{mistake!.text}</p>}
+      {bad ? <p className="error" role="alert">{mistake!.text}</p> : hint ? <p className="small soft">{hint}</p> : null}
     </div>
   )
 }

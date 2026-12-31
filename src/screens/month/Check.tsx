@@ -1,11 +1,12 @@
-import { ArrowDownRight, ArrowUpRight, ChevronDown, CircleAlert, Equal, Lock, PieChart, TrendingUp, Users } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, ChevronDown, CircleAlert, Download, Equal, Table2, Lock, PieChart, TrendingUp, Users } from 'lucide-react'
 import { useState } from 'react'
 import { Split, Trend } from '@/charts/charts'
 import { EARLIER_MONTHS, PERIOD } from '@/data/seed'
 import { MONTHS } from '@/lib/dates'
+import { fileName, PAY_COLUMNS, salaryRows, saveCsv, savedText } from '@/lib/files'
 import { rupees } from '@/lib/format'
 import { go } from '@/router'
-import { explain, lastTotal, lockPayroll, missingBank, onPayroll, total, useStore, type Look } from '@/store'
+import { explain, lastTotal, lockPayroll, missingBank, onPayroll, salary, total, useStore, type Look } from '@/store'
 import { Avatar, Button, Card, CardHead, Chip, Confirm, Icon, PageHead, Reveal, Rolling, say, Tag } from '@/ui/kit'
 import { Working } from '@/ui/payslip'
 
@@ -23,7 +24,7 @@ export function Check() {
   const diff = net - before
   const sum = (f: (l: Look) => number) => looks.reduce((n, l) => n + f(l), 0)
   const noBank = people.filter(missingBank)
-  const months = [...EARLIER_MONTHS, { month: '2026-11', net: before, people: 23 }, { month: PERIOD.key, net, people: people.length }]
+  const months = [...(s.sample ? [...EARLIER_MONTHS, { month: '2026-11', net: before, people: 23 }] : []), { month: PERIOD.key, net, people: people.length }]
   return (
     <div className="stack">
       <PageHead title="Check" text={s.locked ? 'Payroll is locked. These figures are final.' : 'Only salaries that need a look are open below.'}>
@@ -36,10 +37,10 @@ export function Check() {
       </PageHead>
       <div className="cols">
         <Card>
-          <CardHead icon={TrendingUp} title={`To pay for ${PERIOD.name}`}><span className="right"><Tag tone="" icon={diff >= 0 ? ArrowUpRight : ArrowDownRight}>{rupees(Math.abs(diff))} {diff >= 0 ? 'more' : 'less'} than {PERIOD.previous}</Tag></span></CardHead>
+          <CardHead icon={TrendingUp} title={`To pay for ${PERIOD.name}`}><span className="right">{s.sample && <Tag tone="" icon={diff >= 0 ? ArrowUpRight : ArrowDownRight}>{rupees(Math.abs(diff))} {diff >= 0 ? 'more' : 'less'} than {PERIOD.previous}</Tag>}</span></CardHead>
           <div style={{ padding: '0 24px 16px' }}>
             <p className="key" style={{ marginBottom: 16 }}><Rolling value={net} format={rupees} /></p>
-            <Trend points={months.map((m) => { const name = MONTHS[Number(m.month.slice(5)) - 1]!; return { label: name.slice(0, 3), name, value: m.net, note: `${m.people} people` } })} />
+            {months.length > 1 && <Trend points={months.map((m) => { const name = MONTHS[Number(m.month.slice(5)) - 1]!; return { label: name.slice(0, 3), name, value: m.net, note: `${m.people} people` } })} />}
           </div>
         </Card>
         <Card className="deep pad pairs" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -64,18 +65,40 @@ export function Check() {
       )}
       {changed.length > 0 && (
         <Card>
-          <CardHead icon={Users} title={`Changed since ${PERIOD.previous}`}><Tag>{changed.length}</Tag></CardHead>
+          <CardHead icon={Users} title={s.sample ? `Changed since ${PERIOD.previous}` : 'First month here'}><Tag>{changed.length}</Tag></CardHead>
           <div className="rows enter">{changed.map((l, i) => <LookRow key={l.person.id} look={l} index={i} />)}</div>
         </Card>
       )}
-      <Card>
+      {same.length > 0 && <Card>
         <button className="cardhead press" style={{ width: '100%', paddingBottom: 20 }} aria-expanded={all} onClick={() => setAll(!all)}>
           <Chip icon={Equal} /><h3>Almost the same</h3><Tag>{same.length}</Tag>
           <span className="right" style={{ display: 'grid', transition: 'transform .2s', transform: all ? 'rotate(180deg)' : 'none' }}><Icon of={ChevronDown} /></span>
         </button>
         <Reveal open={all}><div className="rows">{same.map((l, i) => <LookRow key={l.person.id} look={l} index={i} />)}</div></Reveal>
-      </Card>
+      </Card>}
+      <Breakup />
     </div>
+  )
+}
+
+/** Every salary, part by part. The parts always add up to the pay earned. */
+function Breakup() {
+  const s = useStore()
+  const list = onPayroll(s).map((p) => ({ p, m: salary(s, p) }))
+  // A column nobody uses this month is only noise.
+  const columns = PAY_COLUMNS.filter((c) => list.some(({ m }) => c.of(m)))
+  const show = (c: (typeof PAY_COLUMNS)[number], n: number) => (c.money === false ? n : n ? rupees(n) : '–')
+  return (
+    <Card>
+      <CardHead icon={Table2} title="Salary breakup"><span className="right"><Button icon={Download} onClick={() => { saveCsv(fileName('salaries', PERIOD.label), salaryRows(s)); say(savedText('Salary breakup')) }}>Export CSV</Button></span></CardHead>
+      <div className="sheetwrap" tabIndex={0} role="region" aria-label="Salary breakup">
+        <table className="bal money">
+          <thead><tr><th>Name</th>{columns.map((c) => <th key={c.name}>{c.name}</th>)}</tr></thead>
+          <tbody>{list.map(({ p, m }) => <tr key={p.id}><th scope="row">{p.name}</th>{columns.map((c) => <td key={c.name}>{show(c, c.of(m))}</td>)}</tr>)}</tbody>
+          <tfoot><tr><th scope="row">Everyone</th>{columns.map((c) => <td key={c.name}>{c.money === false ? '' : show(c, list.reduce((n, { m }) => n + c.of(m), 0))}</td>)}</tr></tfoot>
+        </table>
+      </div>
+    </Card>
   )
 }
 
@@ -92,9 +115,9 @@ function LookRow({ look: { person: p, pay, diff, reasons, problems }, index }: {
       </div>
       <div className="actions">
       {!s.locked && problems.map((b) => <Button key={b.text} onClick={() => (b.to === 'person' ? go('people', p.id, 'bank') : openExtra())}>{b.action}</Button>)}
-      <Working person={p} pay={pay} trigger={<Button aria-label={`How ${p.name}’s salary was worked out`}>Working</Button>} />
+      <Working person={p} pay={pay} trigger={<Button aria-label={`How ${p.name}’s salary was worked out`}>Breakup</Button>} />
       </div>
-      <div className="amount num"><b>{rupees(pay.net)}</b><span className="small soft">{diff === null ? 'New this month' : Math.abs(diff) < 1 ? 'No change' : `${diff > 0 ? '+' : ''}${rupees(diff)}`}</span></div>
+      <div className="amount num"><b>{rupees(pay.net)}</b><span className="small soft">{diff === null ? 'No earlier month' : Math.abs(diff) < 1 ? 'No change' : `${diff > 0 ? '+' : ''}${rupees(diff)}`}</span></div>
     </div>
   )
 }
