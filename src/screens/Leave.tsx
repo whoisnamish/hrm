@@ -1,6 +1,5 @@
 import { CalendarRange, ChartColumn, Check, ChevronDown, Hourglass, Plus, Scale, ScrollText, X } from 'lucide-react'
 import { useState } from 'react'
-import { Dots } from '@/charts/charts'
 import { PERIOD, TODAY } from '@/data/seed'
 import { addDays, dayMonth, dayOf, isOff, monthName, MONTHS, parse, range, spanText, WEEKDAYS, workingDays } from '@/lib/dates'
 import { capital, count, days, first } from '@/lib/format'
@@ -10,7 +9,7 @@ import {
 } from '@/store'
 import type { LeaveRequest, LeaveState, Person } from '@/types'
 import { Calendar } from '@/ui/calendar'
-import { Avatar, Button, Card, CardHead, Drawer, Field, Form, Icon, Menu, MenuItem, PageHead, Pan, Pop, Reveal, say, Select, Switch, Tabs, Tag, Tip, useMistake } from '@/ui/kit'
+import { Avatar, Button, Card, CardHead, Drawer, Field, Form, Icon, Menu, MenuItem, PageHead, Pair, Pan, Pop, Reveal, say, Select, Switch, Tabs, Tag, Tip, useMistake } from '@/ui/kit'
 
 export const LeaveTag = ({ state, pulse }: { state: LeaveState; pulse?: boolean }) =>
   state === 'approved' ? <Tag tone="green" icon={Check} pulse={pulse}>Approved</Tag>
@@ -164,45 +163,46 @@ function WhoIsAway() {
 
 // ---- Balances
 
+/** One number for each person. The kinds of leave behind it show on a click. */
 function Balances() {
   const s = useStore()
+  const people = [...s.people].sort((a, b) => a.name.localeCompare(b.name))
   return (
     <Card>
-      <CardHead icon={Scale} title="Days left"><span className="right soft small">Click a number to correct it</span></CardHead>
-      <div className="sheetwrap" tabIndex={0} role="region" aria-label="Leave balances">
-        <table className="bal">
-          <thead><tr><th>Name</th>{s.leaveTypes.map((t) => <th key={t.key}>{t.name}</th>)}</tr></thead>
-          <tbody>
-            {s.people.map((p) => (
-              <tr key={p.id}>
-                <th scope="row"><span style={{ display: 'flex', alignItems: 'center', gap: 12 }}><Avatar name={p.name} size="s" />{p.name}</span></th>
-                {s.leaveTypes.map((t) => <td key={t.key}><BalanceCell person={p} type={t.key} yearly={t.days} /></td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <CardHead icon={Scale} title="Days of leave left"><span className="right soft small">Click a name for details</span></CardHead>
+      <div className="ballist">{people.map((p) => <BalanceRow key={p.id} person={p} />)}</div>
     </Card>
   )
 }
 
-function BalanceCell({ person: p, type, yearly }: { person: Person; type: string; yearly: number }) {
+function BalanceRow({ person: p }: { person: Person }) {
   const s = useStore()
-  const now = balance(s, p.id, type)
-  const [f, set] = useState({ value: '', why: '' })
+  const now = s.leaveTypes.map((t) => ({ ...t, left: balance(s, p.id, t.key) }))
+  const all = now.reduce((n, t) => n + t.left, 0)
+  const [editing, setEditing] = useState(false)
+  const [f, set] = useState<Record<string, string>>({})
+  const [why, setWhy] = useState('')
   const m = useMistake()
+  const start = () => { set(Object.fromEntries(now.map((t) => [t.key, String(t.left)]))); setWhy(''); m.clear(); setEditing(true) }
   return (
-    <Pop title={p.name} text={leaveName(s, type)} align="start" onOpen={(o) => { if (o) { set({ value: String(now), why: '' }); m.clear() } }}
-      trigger={<button className="balbtn press" aria-label={`${p.name}, ${leaveName(s, type)}, ${days(now)} left`}><b>{now}</b><Dots of={10} on={Math.round((now / yearly) * 10)} /></button>}>
-      {(close) => (
+    <Pop title={p.name} text={editing ? 'Days left' : undefined} onOpen={(o) => { if (o) setEditing(false) }}
+      trigger={<button className="prow" aria-label={`${p.name}, ${days(all)} left`}><Avatar name={p.name} /><b className="grow">{p.name}</b><span className="ballall">{all}</span></button>}>
+      {(close) => !editing ? (
+        <>
+          <div style={{ marginTop: 8 }}>{now.map((t) => <Pair key={t.key} name={t.name}>{days(t.left)}</Pair>)}</div>
+          <div className="formend"><Button onClick={start}>Correct</Button></div>
+        </>
+      ) : (
         <Form onSend={() => {
-          const v = Number(f.value)
-          if (!/^\d+(\.5|\.0)?$/.test(f.value.trim()) || v > 365) return m.fail('value', 'Use whole or half days, such as 7 or 7.5.')
-          if (!f.why.trim()) return m.fail('why', 'Say why, for the record.')
-          close(); setBalance(p.id, type, v, f.why.trim()); say('Balance saved')
+          const bad = now.find((t) => !/^\d+(\.5|\.0)?$/.test(f[t.key]!.trim()) || Number(f[t.key]) > 365)
+          if (bad) return m.fail(bad.key, 'Use whole or half days, such as 7 or 7.5.')
+          const changed = now.filter((t) => Number(f[t.key]) !== t.left)
+          if (!changed.length) return close()
+          if (!why.trim()) return m.fail('why', 'Say why, for the record.')
+          close(); changed.forEach((t) => setBalance(p.id, t.key, Number(f[t.key]), why.trim())); say('Balance saved')
         }}>
-          <Field label="Days left" name="value" value={f.value} onChange={(value) => set({ ...f, value })} inputMode="decimal" mistake={m.mistake} />
-          <Field label="Why" name="why" value={f.why} onChange={(why) => set({ ...f, why })} placeholder="Worked on a holiday" mistake={m.mistake} />
+          {now.map((t) => <Field key={t.key} label={t.name} name={t.key} value={f[t.key]!} onChange={(v) => set({ ...f, [t.key]: v })} inputMode="decimal" mistake={m.mistake} />)}
+          <Field label="Why" name="why" value={why} onChange={setWhy} placeholder="Worked on a holiday" mistake={m.mistake} />
           <div className="formend"><Button kind="dark" type="submit">Save</Button></div>
         </Form>
       )}

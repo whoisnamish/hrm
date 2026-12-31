@@ -1,10 +1,13 @@
 /** A made-up company. No real person, number or bank account appears here. */
-import { isOff, addDays } from '@/lib/dates'
-import type { Branch, DayStatus, Extra, HistoryEntry, Joiner, LeaveRequest, LeaveType, Mark, PayRules, Person, SalaryStructure } from '@/types'
+import { REAL, REAL_PERIOD, REAL_TODAY } from '@/clock'
+import { isOff, addDays, monthDays, monthName, MONTHS, shiftMonth } from '@/lib/dates'
+import type { Branch, DayStatus, Extra, HistoryEntry, Joiner, LeaveRequest, LeaveType, Mark, PayRules, Person, SalaryStructure, Sale, Doc } from '@/types'
 
-/** The month being paid, and the day the sample is set on. */
-export const PERIOD = { key: '2026-12', name: 'December', label: 'December 2026', previous: 'November', next: 'January', days: 31 }
-export const TODAY = '2027-01-01'
+/** The month being paid, and today. The sample is set on one fixed day. */
+const key = REAL ? REAL_PERIOD : '2026-12'
+const nameOf = (k: string) => MONTHS[Number(k.slice(5)) - 1]!
+export const PERIOD = { key, name: nameOf(key), label: monthName(key), previous: nameOf(shiftMonth(key, -1)), next: nameOf(shiftMonth(key, 1)), days: monthDays(key).length }
+export const TODAY = REAL ? REAL_TODAY : '2027-01-01'
 export const HR_ID = 'EMP001'
 export const HR_NAME = 'Aarti Joshi'
 export const OWNER_NAME = 'Nikhil Rao'
@@ -140,6 +143,10 @@ export const seedAttendance = (): Record<string, Record<string, Mark>> => {
   mark('Rahul', 'OD', 1, 2, 17, 28)
   mark('Suresh', 'OD', 28)
   delete sheet[idOf('Priya')]!['2026-12-09']
+  ;['09:31', '09:22', '09:28', '09:18', '09:35', '09:24', '09:46', '09:21', '09:27', '09:25'].forEach((time, i) => {
+    const date = `${PERIOD.key}-${[18, 19, 21, 22, 23, 24, 26, 28, 29, 30][i]}`
+    sheet[idOf('Priya')]![date] = { status: 'P', on: date, time }
+  })
   delete sheet[idOf('Sana')]!['2026-12-22']
   for (const [name, time] of [['Aarti', '09:02'], ['Kavita', '09:10'], ['Ravi', '09:26'], ['Bhavna', '08:55']] as const)
     sheet[idOf(name)]![TODAY] = { status: 'P', on: TODAY, time }
@@ -192,6 +199,27 @@ export const seedHistory = (): HistoryEntry[] => {
   }
   return out.map((h, i) => ({ ...h, id: i + 1 }))
 }
+
+/** Each month's sales target for each person in Sales. */
+export const seedTargets = (): Record<string, Record<string, number>> => {
+  const each = { [idOf('Deepak')]: 800000, [idOf('Karan')]: 500000, [idOf('Aditya')]: 450000, [idOf('Tanvi')]: 300000, [idOf('Sana')]: 200000 }
+  return { '2026-11': { ...each, [idOf('Sana')]: 100000 }, '2026-12': each, '2027-01': { ...each } }
+}
+export const seedSales = (): Sale[] => ([
+  ['Deepak', '2026-12-29', 185000, 'Sunrise Hotels', 'Yearly order'], ['Karan', '2026-12-28', 96000, 'Patel Stores', ''], ['Sana', '2026-12-24', 42000, 'City Clinic', 'First order'],
+  ['Aditya', '2026-12-22', 118000, 'Green Mart', ''], ['Deepak', '2026-12-18', 240000, 'Metro Builders', ''], ['Karan', '2026-12-17', 210000, 'Asha Traders', 'Repeat order'],
+  ['Tanvi', '2026-12-15', 86000, 'Bloom Cafe', ''], ['Aditya', '2026-12-11', 64000, 'Nova Schools', ''], ['Karan', '2026-12-08', 228000, 'Lotus Fabrics', ''],
+  ['Deepak', '2026-12-04', 205000, 'Royal Caterers', ''], ['Sana', '2026-12-03', 55000, 'Pixel Prints', ''], ['Tanvi', '2026-12-02', 74000, 'Hill View Resort', ''],
+  ['Karan', '2026-11-20', 310000, 'Asha Traders', ''], ['Deepak', '2026-11-12', 640000, 'Metro Builders', ''], ['Aditya', '2026-11-09', 290000, 'Green Mart', ''],
+] as const).map(([name, day, amount, customer, note], i) => ({ id: i + 1, person: idOf(name), day, amount, customer, note }))
+
+export const seedDocuments = (): Doc[] => [
+  { id: 1, person: '', title: 'Leave and holiday rules', file: 'leave-rules.pdf', size: 1, path: 'sample/1', ask: false, added: '2026-04-01' },
+  { id: 2, person: '', title: 'Office conduct', file: 'office-conduct.pdf', size: 1, path: 'sample/2', ask: false, added: '2026-04-01' },
+  { id: 3, person: idOf('Priya'), title: 'Offer letter', file: 'offer-letter.pdf', size: 1, path: 'sample/3', ask: true, added: '2021-03-01', agreed: '2021-03-04' },
+  { id: 4, person: idOf('Priya'), title: 'Laptop agreement', file: 'laptop-agreement.pdf', size: 1, path: 'sample/4', ask: true, added: '2026-12-29' },
+  { id: 5, person: idOf('Karan'), title: 'Offer letter', file: 'offer-letter.pdf', size: 1, path: 'sample/5', ask: true, added: '2022-02-20', agreed: '2022-02-21' },
+]
 
 /** Net pay of earlier months. November is worked out by the engine, so it isn't here. */
 export const EARLIER_MONTHS: { month: string; net: number; people: number }[] = [

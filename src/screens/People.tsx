@@ -7,7 +7,9 @@ import { dayMonth, fullDate, lengthText, monthsBetween } from '@/lib/dates'
 import { fileName, peopleRows, saveCsv, savedText } from '@/lib/files'
 import { count, groups, mask, mobileText, normalise, parseMoney } from '@/lib/format'
 import { go, swap, useRoute } from '@/router'
-import { addPeople, firstPassword, hasLeft, joinsLater, missingBank, missingDetails, useStore, type NewPerson } from '@/store'
+import { REAL } from '@/clock'
+import { FirstLogin } from './FirstLogin'
+import { addPeople, hasLeft, joinsLater, missingBank, missingDetails, useStore, type NewPerson } from '@/store'
 import type { Joiner, Person as TPerson } from '@/types'
 import { DateField } from '@/ui/calendar'
 import { Avatar, Button, Card, CardHead, Chip, Drawer, Field, Form, Icon, PageHead, Pair, say, Select, Tag, useMistake } from '@/ui/kit'
@@ -32,6 +34,9 @@ export const tenure = (p: TPerson) => lengthText(monthsBetween(p.since, p.lastDa
 
 /** What the list shows, kept while you are elsewhere so you come back to the same place. */
 const useList = create<{ find: string; filter: string; dept: string; picked: string }>()(() => ({ find: '', filter: '', dept: '', picked: '' }))
+
+/** Opens the list with one of its filters on. */
+export const showPeople = (filter: 'Missing details' | 'Appraisal due') => { useList.setState({ find: '', dept: '', picked: '', filter }); go('people') }
 
 /** Below this there is no room for two columns, so a name opens the person's page straight away. */
 const WIDE = '(min-width: 960px)'
@@ -161,7 +166,7 @@ function JoinerProfile({ joiner: j }: { joiner: Joiner }) {
 
 const Fact = ({ name, children }: { name: string; children: ReactNode }) => <div><dt>{name}</dt><dd>{children}</dd></div>
 
-const BLANK = { name: '', dob: '', mobile: '', role: '', department: '', branch: '', pan: '', aadhaar: '', pay: '', since: '2027-01-04' }
+const BLANK = { name: '', dob: '', mobile: '', role: '', department: '', branch: '', pan: '', aadhaar: '', pay: '', since: REAL ? TODAY : '2027-01-04' }
 
 function AddPeople() {
   const [view, setView] = useState<'form' | 'reading' | 'review' | 'done'>('form')
@@ -199,12 +204,12 @@ function OneOrMany({ onUpload, onDone }: { onUpload: () => void; onDone: () => v
     <Form onSend={send}>
       <JoinCode />
       <h3>Or add them yourself</h3>
-      <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 16, marginTop: 12, borderRadius: 20, background: 'var(--fill-soft)', boxShadow: 'none' }}>
+      {!REAL && <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 16, marginTop: 12, borderRadius: 20, background: 'var(--fill-soft)', boxShadow: 'none' }}>
         <Chip icon={FileSpreadsheet} />
         <div className="grow"><b>Adding many?</b><p className="soft small">For now, this loads a made-up Excel file.</p></div>
         <Button kind="white" icon={Upload} onClick={onUpload}>Choose file</Button>
-      </div>
-      <h3>One person</h3>
+      </div>}
+      {!REAL && <h3>One person</h3>}
       <Field label="Full name, as on PAN and Aadhaar" name="name" value={f.name} onChange={put('name')} check={checkName} placeholder="Meera Kulkarni" mistake={m.mistake} />
       <div className="two">
         <DateField label="Date of birth" name="dob" value={f.dob} onChange={put('dob')} years={[1940, Number(TODAY.slice(0, 4)) - 14]} start="1998-01-01" mistake={m.mistake} hint={youngNote(f.dob, f.since)} />
@@ -231,14 +236,12 @@ function OneOrMany({ onUpload, onDone }: { onUpload: () => void; onDone: () => v
 
 function Added({ close }: { close: () => void }) {
   const p = useStore((s) => s.people.at(-1)!)
-  const [password] = useState(firstPassword)
   return (
     <div className="finish enter">
       <Avatar name={p.name} size="l" />
       <h2 style={{ marginTop: 12 }}>{p.name}</h2>
-      <p className="soft">Employee ID {p.id}. First password:</p>
-      <p className="password" style={{ alignSelf: 'stretch', justifySelf: 'stretch' }}>{password}</p>
-      <p className="soft">Pass it on. They’ll choose their own when they sign in.</p>
+      <p className="soft">Employee ID {p.id}</p>
+      <div style={{ alignSelf: 'stretch', justifySelf: 'stretch' }}><FirstLogin person={p} /></div>
       <Button kind="dark" icon={Check} style={{ marginTop: 16 }} onClick={close}>Done</Button>
     </div>
   )

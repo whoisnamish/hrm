@@ -1,5 +1,7 @@
 import { Check, Copy, Hourglass, RefreshCw, Trash2, Undo2 } from 'lucide-react'
 import { useState } from 'react'
+import { REAL } from '@/clock'
+import { freshCode } from '@/cloud'
 import { checkPay, NO_UAN } from '@/lib/checks'
 import { ageOn, dayMonth, fullDate } from '@/lib/dates'
 import { first, groups, mobileText, parseMoney } from '@/lib/format'
@@ -22,11 +24,11 @@ export function JoinCode() {
   return (
     <div className="card iris codecard">
       <b>Let them fill it in</b>
-      <p className="soft small">Share this code. They enter their own details, then you approve them and set their pay. Until there is a database, this works only in this browser, with made-up people.</p>
+      <p className="soft small">Share this code. They enter their own details, then you approve them and set their pay.{!REAL && ' In the sample, this works only in this browser.'}</p>
       <p className="password num" key={code} aria-live="polite">{code}</p>
       <div className="actions">
         <Button kind="dark" icon={Copy} onClick={copy}>Copy invitation</Button>
-        <Button kind="white" icon={RefreshCw} onClick={() => { newCode(); say('New code. The old one no longer works.') }}>New code</Button>
+        <Button kind="white" icon={RefreshCw} onClick={async () => { const wrong = REAL ? await freshCode() : void newCode(); say(wrong || 'New code. The old one no longer works.') }}>New code</Button>
       </div>
     </div>
   )

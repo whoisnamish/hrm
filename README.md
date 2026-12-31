@@ -2,7 +2,7 @@
 
 HR, attendance and payroll for small, single-shift offices in India.
 
-This is version 1 with made-up data. The screens and the salary calculations are real. The database, real sign-in and automatic attendance come next.
+Companies sign in and share one database, hosted on Supabase. A made-up company is there to look around in. Automatic attendance comes next.
 
 ## Run it
 
@@ -13,20 +13,26 @@ npm install
 npm run dev
 ```
 
-Then open the address it prints. "See as employee" at the bottom right shows the employee's side, and the arrow beside it starts the sample again.
+Then open the address it prints and sign in, or choose "Look around with made-up data". There, "See as employee" at the bottom right shows the employee's side, and the arrow beside it starts the sample again.
 
 ## What it does
 
-- **Attendance:** a register filled in by hand, one square for each person and day. Correcting an older day needs a reason. Payroll can be looked at any time, and locked once the month's attendance is locked.
+- **This month:** what needs doing, what is coming up and what pay costs, then the steps of payroll. Insights points out patterns in attendance, pay, leave and people, worked out by plain rules in `src/insights.ts`.
+- **Attendance:** a register filled in by hand, half a month at a time, one square for each person and day. Arriving after the working hours start shows as late. Correcting an older day needs a reason. Payroll can be looked at any time, and locked once the month's attendance is locked.
 - **Payroll:** each salary split into basic, HRA and special allowance, with deductions. Payslips, a bank file and a PF and ESI file.
 - **People:** a list with each person's full record beside it, and checks for wrong or repeated mobile, PAN, Aadhaar and UAN numbers. Education, previous work, joining and leaving.
 - **Leave:** requests, balances and a report.
-- **Joining:** a new person signs out, chooses "Join your company", enters the company code and fills in their own details. HR reviews them under People, sets the pay and approves, or sends them back with a message.
-- **Employee's side:** leave, attendance, payslips with how each was worked out, and their own details. They can change their contact details and fill in what is missing. HR changes the rest.
+- **Sales:** HR sets each salesperson's target for the month. The Sales team adds its own sales, and the whole team sees who sold what. It shows for companies with a department that has Sales in its name.
+- **Documents:** offer letters and agreements on each person's record, which only HR and that person can open. HR can ask them to agree to one. Rules for everyone are in Setup.
+- **Setup:** company details for payslips and returns, departments, branches, working hours, pay day, pay rules, leave types and who has HR access.
+- **Joining:** a new person chooses "Join your company" on the sign-in page, enters the company code and fills in their own details. HR reviews them under People, sets the pay and approves, or sends them back with a message.
+- **Employee's side:** one Home page with today's check-in, leave, attendance and pay. Each card opens its full version, down to how a payslip was worked out. Their own details are on a second page. They can change their contact details and fill in what is missing. HR changes the rest.
 - **Export:** people, attendance and salaries as CSV files.
-- **Create a company:** sign out, then choose "Create a company". It replaces the sample in that browser.
+- **Create a company:** on the sign-in page. Whoever creates it is its HR manager, and can give others HR access in Setup.
+- **Logins:** HR signs in with an email, everyone else with their mobile. Adding a person shows a first password once, and they choose their own when they sign in. Changes by others appear within half a minute.
+- **Months:** once payroll is locked and its files are downloaded, HR opens the next month. Raises, advances and new rates carry over.
 
-Payroll covers December 2026 only. The Excel upload always loads the same made-up file.
+The sample stays on December 2026. Uploading people from Excel only works there, with a made-up file.
 
 ## Commands
 
@@ -47,12 +53,18 @@ Payroll covers December 2026 only. The Excel upload always loads the same made-u
 | `src/ui`, `src/charts` | Buttons, forms, pop-ups and charts used everywhere |
 | `src/styles.css` | Every colour, size and speed, listed at the top |
 | `src/data/seed.ts` | The made-up company |
+| `src/cloud.ts` | Signing in, loading a company and saving every change |
+| `src/clock.ts` | Whether the sample or a real company is open, today's date and the month being paid |
+| `supabase/migrations` | The tables, and the rules for who may read and change what |
+| `supabase/functions/account` | Makes logins and looks up company codes |
+| `supabase/tests` | Checks of those rules. Run them on an empty PostgreSQL, as the first line of `access.sql` says |
 
 ## Before real use
 
 - An accountant has to confirm the PF, ESI, professional tax and TDS rules. The rates here are samples.
-- The sample keeps its data in the browser and accepts any password. Do not enter real people. Joining works only inside one browser until there is a server.
-- Company codes need to be longer or limited in how often they can be tried, and checked on the server.
+- Nobody can reset a forgotten password by email yet. HR resets it on the person's page, so give a second person HR access.
+- Emails and mobiles aren't checked with a message, so HR should compare a joiner's details with their documents before approving.
+- Balances don't start again by themselves in a new year. HR sets them under Leave.
 - The bank file has a plain layout. It still has to be matched to your bank's.
 - The text uses the font already on each device: SF Pro on Apple devices. Apple's licence doesn't allow shipping SF Pro with the app.
 

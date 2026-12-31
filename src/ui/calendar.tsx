@@ -1,5 +1,6 @@
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
+import { TODAY } from '@/data/seed'
 import { addDays, dayOf, fullDate, isOff, MONTHS, parse, range, WEEKDAYS } from '@/lib/dates'
 import type { Branch } from '@/types'
 import { Button, Pop, type Mistake } from './kit'
@@ -16,7 +17,7 @@ interface Props {
 }
 
 export function Calendar({ from, to, onPick, branch, start, years }: Props) {
-  const [month, setMonth] = useState((from || start || '2027-01-01').slice(0, 7))
+  const [month, setMonth] = useState((from || start || TODAY).slice(0, 7))
   const firstDay = month + '-01'
   const year = Number(month.slice(0, 4))
   const m = Number(month.slice(5)) - 1

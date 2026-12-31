@@ -1,15 +1,16 @@
 import { produce } from 'immer'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { REAL } from '@/clock'
 import {
-  DEFAULT_RULES, DEFAULT_STRUCTURE, DEPARTMENTS, DESIGNATIONS, EMPLOYEE_ID, HR_ID, HR_NAME, JOIN_CODE, OWNER_NAME, PERIOD, TODAY,
-  seedAttendance, seedBalances, seedBranches, seedExtras, seedHistory, seedJoiners, seedLeaveTypes, seedPeople, seedRequests,
+  DEFAULT_RULES, DEFAULT_STRUCTURE, DEPARTMENTS, DESIGNATIONS, EMPLOYEE_ID, HR_ID, HR_NAME, EARLIER_MONTHS, JOIN_CODE, OWNER_NAME, PERIOD, TODAY,
+  seedAttendance, seedBalances, seedBranches, seedExtras, seedHistory, seedJoiners, seedDocuments, seedLeaveTypes, seedPeople, seedRequests, seedSales, seedTargets,
 } from '@/data/seed'
-import { dayMonth, dayOf, isOff, leaveSize, monthDays, spanText, workingDays } from '@/lib/dates'
+import { dayMonth, dayOf, isOff, leaveSize, monthDays, shiftMonth, spanText, workingDays } from '@/lib/dates'
 import { checkDetails, NO_UAN } from '@/lib/checks'
 import { count, normalise, rupees } from '@/lib/format'
 import { calculatePay } from '@/payroll/engine'
-import type { Branch, DayStatus, Details, Education, Extra, Joiner, LeaveRequest, Mark, PayResult, PayRules, Person, SalaryStructure, Work } from '@/types'
+import type { Branch, DayStatus, Details, Doc, Education, Extra, Joiner, LeaveRequest, Mark, PayResult, PayRules, Person, Sale, SalaryStructure, Work } from '@/types'
 
 export type FileKind = 'bank' | 'slips' | 'pf'
 export type RuleKind = 'pf' | 'esi' | 'pt'
@@ -17,7 +18,12 @@ export type RuleKind = 'pf' | 'esi' | 'pt'
 interface OtherPayment { id: number; person: string; amount: number; why: string; final?: boolean }
 interface PlannedRule { rate: number; limit: number; from: string }
 
-const seed = () => ({
+/** The company's own numbers. They can wait, so a new company starts without them. */
+const NO_DETAILS = { address: '', pan: '', tan: '', pfCode: '', esiCode: '' }
+
+export interface Seller { id: string; name: string; role: string }
+
+export const seed = () => ({
   signedIn: true,
   viewer: 'hr' as 'hr' | 'employee',
   /** Who the employee side belongs to: an employee ID, or a joiner's until HR approves them. */
@@ -48,22 +54,40 @@ const seed = () => ({
   requests: seedRequests(),
   balances: seedBalances(),
   // Setup
-  company: { name: 'Kaveri Works', departments: [...DEPARTMENTS], designations: [...DESIGNATIONS] },
+  company: { ...NO_DETAILS, name: 'Kaveri Works', address: '4 Sample Street, Pune 411001', departments: [...DEPARTMENTS], designations: [...DESIGNATIONS] },
   branches: seedBranches(),
   structure: { ...DEFAULT_STRUCTURE } as SalaryStructure,
   rules: { ...DEFAULT_RULES } as PayRules,
   plannedRules: {} as Partial<Record<RuleKind, PlannedRule>>,
   leaveTypes: seedLeaveTypes(),
-  access: [{ name: HR_NAME, role: 'HR manager' }, { name: OWNER_NAME, role: 'Owner' }],
+  hours: { start: '09:30', end: '18:30', grace: 10 },
+  /** Day of the next month by which salaries are paid. */
+  payDay: 7,
+  access: [{ name: HR_NAME, role: 'HR manager' }, { name: OWNER_NAME, role: 'Owner' }] as { name: string; role: string; user?: string }[],
+  // Only for a real company
+  /** Payslips of months already locked, by month and employee ID. */
+  past: {} as Record<string, Record<string, PayResult>>,
+  /** Who can sign in. */
+  logins: [] as { user: string; person: string; role: string; name: string }[],
+  /** The team as an employee in Sales sees it: names only. HR sees the people themselves. */
+  team: [] as Seller[],
+  // Sales and documents
+  /** Sales targets, by month and employee ID. */
+  targets: seedTargets(),
+  sales: seedSales(),
+  documents: seedDocuments(),
   nextId: 100,
 })
 export type State = ReturnType<typeof seed>
 
-/** Version 3 only added to version 2, so what people tried out stays. */
+/** Versions 3 and 4 only added to the one before, so what people tried out stays. */
+const NONE_YET = { targets: {}, sales: [], documents: [] }
 export const migrate = (old: unknown, version: number): State => {
   const was = old as State
-  if (version !== 2) return seed()
-  return was.sample ? { ...seed(), ...was } : { ...seed(), ...was, me: '', joiners: [], joinCode: makeCode(was.company.name) }
+  if (version < 2) return seed()
+  const company = { ...NO_DETAILS, ...was.company }
+  if (version >= 3) return { ...seed(), ...(was.sample ? {} : NONE_YET), ...was, company }
+  return was.sample ? { ...seed(), ...was, company } : { ...seed(), ...was, company, me: '', joiners: [], joinCode: makeCode(was.company.name) }
 }
 /** The company's initials and four random digits, such as KW3321. */
 export function makeCode(company: string, old = ''): string {
@@ -73,9 +97,28 @@ export function makeCode(company: string, old = ''): string {
   return code === old ? makeCode(company, old) : code
 }
 
-export const useStore = create<State>()(persist(() => seed(), { name: 'hrm-sample', version: 3, migrate }))
+/** A real company before its data arrives. */
+export const blank = (): State => ({
+  ...seed(), signedIn: false, sample: false, me: '', hr: { id: '', name: '', mobile: '' }, attendance: {}, extras: [], people: [], joinCode: '', joiners: [],
+  history: [], requests: [], balances: {}, access: [], ...NONE_YET, company: { ...NO_DETAILS, name: '', departments: [], designations: [] },
+})
+// Real people's details stay out of the browser's storage. They come from the database each time.
+const nowhere = { storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } }
+export const useStore = create<State>()(persist(() => (REAL ? blank() : seed()), { name: 'hrm-sample', version: 5, migrate, ...(REAL ? nowhere : {}) }))
 
-const change = (fn: (s: State) => void) => useStore.setState((s) => produce(s, (d) => { fn(d) }))
+/** What a change was, when the difference alone doesn't say it. */
+export type Hint = { joined: string; as: string }
+let saver: ((before: State, after: State, hint?: Hint) => void) | undefined
+/** Every change also goes to the database, once one is connected. */
+export const saveWith = (f: typeof saver) => { saver = f }
+
+const change = (fn: (s: State) => void, hint?: () => Hint) => {
+  const before = useStore.getState()
+  // Two people can add things at the same moment, so numbers come from the clock.
+  const after = produce(before, (d) => { if (REAL) d.nextId = Math.max(d.nextId, Date.now()); fn(d) })
+  useStore.setState(after)
+  saver?.(before, after, hint?.())
+}
 const person = (s: State, id: string) => s.people.find((p) => p.id === id)!
 const log = (s: State, id: string, title: string, remark: string) =>
   s.history.unshift({ id: s.nextId++, person: id, title, remark, when: TODAY, by: (s.viewer === 'employee' && employee(s)?.name) || s.hr.name })
@@ -138,9 +181,10 @@ export const salary = (s: State, p: Person): PayResult =>
     rules: s.rules, structure: s.structure, earnedLeave: balance(s, p.id, 'EL'),
   })
 
-/** Last month in the sample: full attendance, old pay, the usual income tax. */
+/** Last month's payslip. In the sample: full attendance, old pay, the usual income tax. */
 export const lastSalary = (p: Person): PayResult | null =>
-  !p.paidBefore
+  REAL ? (useStore.getState().past[shiftMonth(PERIOD.key, -1)]?.[p.id] ?? null)
+  : !p.paidBefore
     ? null
     : calculatePay({
         monthly: p.pay, days: Array<DayStatus>(30).fill('P'), rules: DEFAULT_RULES, structure: DEFAULT_STRUCTURE, earnedLeave: 0,
@@ -150,10 +194,30 @@ export const lastSalary = (p: Person): PayResult | null =>
 export const missingBank = (p: Person) => !p.details.account
 export const isHeld = (s: State, p: Person) => s.held.includes(p.id) || missingBank(p)
 export const total = (s: State, people = onPayroll(s)) => people.reduce((sum, p) => sum + salary(s, p).net, 0)
+/** Net pay of the months before this one, oldest first. */
+export const earlierMonths = (s: State) =>
+  s.sample ? [...EARLIER_MONTHS, { month: '2026-11', net: lastTotal(s), people: 23 }]
+  : Object.keys(s.past).sort().map((month) => { const l = Object.values(s.past[month]!); return { month, net: l.reduce((n, m) => n + m.net, 0), people: l.length } })
 export const lastTotal = (s: State) => onPayroll(s).reduce((sum, p) => sum + (lastSalary(p)?.net ?? 0), 0)
 
+/** Everyone due at work today, by what is written for them. */
+export function today(s: State) {
+  const working = peopleIn(s, [TODAY]).map((p) => ({ p, status: row(s, p, [TODAY])[0]!, mark: markOf(s, p.id, TODAY) })).filter((x) => x.status !== 'WO' && x.status !== 'H')
+  const of = (...l: DayStatus[]) => working.filter((x) => l.includes(x.status))
+  return { working, here: of('P', 'HD', 'WH', 'OD').sort((a, b) => (b.mark?.time ?? '').localeCompare(a.mark?.time ?? '')), waiting: of('Q'), away: of('L', 'UL', 'UH', 'A') }
+}
+const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+/** Came to the office after the start time and the extra minutes. Half-days and work elsewhere don't count. */
+export const isLate = (s: State, status: DayStatus, time?: string) => status === 'P' && !!time && minutes(time) > minutes(s.hours.start) + s.hours.grace
+/** The part of the marked working days that people worked. */
+export const attendanceRate = (s: State) => {
+  const all = onPayroll(s).flatMap((p) => monthRow(s, p)).filter((d) => !['WO', 'H', 'X', 'Q'].includes(d))
+  const worked = all.reduce((n, d) => n + (d === 'HD' ? 0.5 : ['P', 'WH', 'OD'].includes(d) ? 1 : 0), 0)
+  return { all, rate: ((worked / (all.length || 1)) * 100).toFixed(1) }
+}
+
 /** What still stops the month from being locked: boxes nobody marked, and leave nobody answered. */
-export const blanks = (s: State) => onPayroll(s).reduce((n, p) => n + monthRow(s, p).filter((d) => d === 'Q').length, 0)
+export const blanks = (s: State) => onPayroll(s).reduce((n, p) => n + monthRow(s, p).filter((d, i) => d === 'Q' && MONTH_DAYS[i]! <= TODAY).length, 0)
 export const openRequests = (s: State) =>
   s.requests.filter((r) => r.state === 'waiting' && r.from <= MONTH_END && r.to >= MONTH_START)
 /** The same, in words. */
@@ -161,7 +225,8 @@ export const attendanceTodo = (s: State) => {
   const left = blanks(s), waiting = openRequests(s).length
   return [left && `${count(left, 'box', 'boxes')} to mark`, waiting && `${count(waiting, 'leave request')} to answer`].filter(Boolean).join(' and ')
 }
-export const canLock = (s: State) => onPayroll(s).length > 0 && !blanks(s) && !openRequests(s).length
+/** A month can be locked from its last day. */
+export const canLock = (s: State) => TODAY >= MONTH_END && onPayroll(s).length > 0 && !blanks(s) && !openRequests(s).length
 
 export const waitingForHr = (s: State) => s.requests.filter((r) => r.state === 'waiting' && r.person !== s.hr.id)
 export const allFiles = (s: State) => !!(s.files.bank && s.files.slips && s.files.pf)
@@ -384,8 +449,9 @@ export const recordChange = (id: string, c: Change, date: string, remark: string
     if (pay) {
       title += `${c.kind === 'promotion' ? ', pay' : ''} from ${rupees(currentPay(p))} to ${rupees(pay)}`
       const insidePeriod = date.startsWith(PERIOD.key) && dayOf(date) > 1
-      if (date > TODAY) p.payLater = { pay, from: date }
-      else if (insidePeriod && !s.locked && p.since <= MONTH_START && !p.raise) p.raise = { to: pay, fromDay: dayOf(date) }
+      if (insidePeriod && !s.locked && p.since <= MONTH_START && !p.raise) p.raise = { to: pay, fromDay: dayOf(date) }
+      else if (date > TODAY) p.payLater = { pay, from: date }
+      else if (REAL && date === MONTH_START && !s.locked && !p.raise) p.pay = pay
       else {
         p.payNow = pay
         if (date < TODAY) title += `, difference paid in ${PERIOD.next}`
@@ -402,7 +468,12 @@ export const giveAdvance = (id: string, amount: number, monthly: number) =>
 
 const PASSWORDS = ['river-lamp-42', 'mango-kite-17', 'cedar-bell-63', 'lotus-drum-28']
 let nextPassword = 0
-export const firstPassword = () => PASSWORDS[nextPassword++ % PASSWORDS.length]!
+export const firstPassword = () => {
+  if (!REAL) return PASSWORDS[nextPassword++ % PASSWORDS.length]!
+  // No letters that look alike. About 50 bits, and it is replaced at the first sign-in.
+  const l = [...crypto.getRandomValues(new Uint32Array(10))].map((n) => 'abcdefghjkmnpqrstuvwxyz23456789'[n % 31])
+  return `${l.slice(0, 5).join('')}-${l.slice(5).join('')}`
+}
 export const resetLogin = (id: string) => change((s) => log(s, id, 'Login reset', 'New first password given.'))
 
 export type NewPerson = { name: string; role: string; department: string; branch?: string; pay: number; since: string; dob: string; mobile: string; pan: string; aadhaar: string }
@@ -461,7 +532,7 @@ export const approveJoiner = (id: string, t: Terms) => {
     given = add(s, { ...t, name: j.name, dob: j.details.dob, mobile: j.details.mobile, pan: j.details.pan, aadhaar: j.details.aadhaar }, 'Joined with the company code.', j.details)
     s.joiners = s.joiners.filter((x) => x.id !== id)
     if (s.me === id) s.me = given
-  })
+  }, () => ({ joined: given && id, as: given }))
   return given
 }
 
@@ -487,19 +558,19 @@ export const missingDetails = (p: Person): string[] =>
 // ---- Setup
 
 export interface NewCompany { name: string; hr: string; mobile: string; city: string; state: string; weeklyOff: string[]; departments: string[]; designations: string[] }
-/** Starts an empty company in place of the sample. */
-export const createCompany = (c: NewCompany) =>
-  useStore.setState({
+/** An empty company. In the sample it takes the sample's place. */
+export const newCompany = (c: NewCompany): State => ({
     ...seed(), sample: false, viewer: 'hr', me: '', joiners: [], joinCode: makeCode(c.name), hr: { id: '', name: c.hr, mobile: c.mobile },
-    attendance: {}, extras: [], people: [], history: [], requests: [], balances: {},
-    company: { name: c.name, departments: c.departments, designations: c.designations },
+    attendance: {}, extras: [], people: [], history: [], requests: [], balances: {}, ...NONE_YET,
+    company: { ...NO_DETAILS, name: c.name, departments: c.departments, designations: c.designations },
     branches: [{ name: 'Main office', city: c.city, state: c.state, weeklyOff: c.weeklyOff, holidays: [
-      { date: '2027-01-26', name: 'Republic Day' }, { date: '2027-08-15', name: 'Independence Day' }, { date: '2027-10-02', name: 'Gandhi Jayanti' },
+      ...[0, 1].flatMap((n) => { const y = Number(TODAY.slice(0, 4)) + n; return [{ date: `${y}-01-26`, name: 'Republic Day' }, { date: `${y}-08-15`, name: 'Independence Day' }, { date: `${y}-10-02`, name: 'Gandhi Jayanti' }] }).filter((h) => h.date >= TODAY).slice(0, 3),
     ] }],
     // Professional tax is different in every state, and some have none. Better off than wrong.
     rules: { ...DEFAULT_RULES, professionalTax: 0 },
     access: [{ name: c.hr, role: 'HR manager' }],
   })
+export const createCompany = (c: NewCompany) => useStore.setState(newCompany(c))
 export const inUse = (s: State, list: 'departments' | 'designations', name: string) =>
   s.people.filter((p) => (list === 'departments' ? p.department : p.role) === name).length
 
@@ -508,10 +579,73 @@ export const saveRule = (k: RuleKind, rate: number, limit: number, from: string)
   change((s) => {
     if (from > PERIOD.key + '-01') return void (s.plannedRules[k] = { rate, limit, from })
     delete s.plannedRules[k]
-    if (k === 'pf') Object.assign(s.rules, { pfRate: rate, pfCap: limit })
-    if (k === 'esi') Object.assign(s.rules, { esiRate: rate, esiLimit: limit })
-    if (k === 'pt') s.rules.professionalTax = rate
+    applyRule(s.rules, k, rate, limit)
   })
+function applyRule(rules: PayRules, k: RuleKind, rate: number, limit: number) {
+  if (k === 'pf') Object.assign(rules, { pfRate: rate, pfCap: limit })
+  if (k === 'esi') Object.assign(rules, { esiRate: rate, esiLimit: limit })
+  if (k === 'pt') rules.professionalTax = rate
+}
 export const reset = () => useStore.setState((s) => ({ ...seed(), viewer: s.viewer }))
 
 export const requestLine = (s: State, r: LeaveRequest) => `${leaveName(s, r.type)}, ${spanText(r.from, r.to)}`
+
+// ---- Sales
+
+/** Anyone whose department has Sales in its name, such as Sales or Sales and Marketing. The database uses the same rule. */
+export const sells = (department: string) => /\bsales\b/i.test(department)
+export const sellers = (s: State): Seller[] => (s.team.length ? s.team : s.people.filter((p) => sells(p.department) && !hasLeft(p)))
+export const soldBy = (s: State, month: string, id?: string) => s.sales.reduce((n, x) => n + (x.day.startsWith(month) && (!id || x.person === id) ? x.amount : 0), 0)
+/** Zero takes a target away. */
+export const setTargets = (month: string, each: Record<string, number>) =>
+  change((s) => {
+    const now = (s.targets[month] ??= {})
+    for (const [id, amount] of Object.entries(each)) if (!amount) delete now[id]; else if (now[id] !== amount) now[id] = amount
+  })
+/** The first day a sale can still be added for. */
+export const SALES_FROM = shiftMonth(TODAY.slice(0, 7), -1) + '-01'
+export const addSale = (x: Omit<Sale, 'id'>) => change((s) => void s.sales.unshift({ ...x, id: s.nextId++ }))
+export const removeSale = (id: number) => change((s) => void (s.sales = s.sales.filter((x) => x.id !== id)))
+
+// ---- Documents
+
+export const addDocument = (d: Omit<Doc, 'id' | 'added'>) =>
+  change((s) => {
+    s.documents.unshift({ ...d, id: s.nextId++, added: TODAY })
+    if (d.person) log(s, d.person, 'Document added', d.title)
+  })
+export const removeDocument = (id: number) =>
+  change((s) => {
+    const d = s.documents.find((x) => x.id === id)
+    if (d?.person) log(s, d.person, 'Document removed', d.title)
+    s.documents = s.documents.filter((x) => x.id !== id)
+  })
+export const agreeTo = (id: number) => change((s) => { const d = s.documents.find((x) => x.id === id); if (d) d.agreed = TODAY })
+/** Documents someone still has to agree to. */
+export const toAgree = (s: State, id: string) => s.documents.filter((d) => d.person === id && d.ask && !d.agreed)
+
+// ---- The next month
+
+/** Everyone's pay on the first day of the next month, once this month's payroll is locked. Doing it twice changes nothing. */
+export function nextMonth(s: State) {
+  const month = shiftMonth(PERIOD.key, 1)
+  let id = Math.max(s.nextId, Date.now())
+  const people = s.people.map((p) => {
+    const { raise, payNow, payLater, ...rest } = p
+    const next: Person = { ...rest, pay: payNow ?? raise?.to ?? p.pay }
+    if (payLater && payLater.from <= month + '-01') next.pay = payLater.pay
+    else if (payLater?.from.startsWith(month)) next.raise = { to: payLater.pay, fromDay: dayOf(payLater.from) }
+    else if (payLater) next.payLater = payLater
+    return next
+  })
+  const extras: Extra[] = people.filter((p) => p.advance?.owed && !(p.lastDay && p.lastDay < month + '-01'))
+    .map((p) => ({ id: id++, person: p.id, type: 'Advance recovery', amount: Math.min(p.advance!.monthly, p.advance!.owed), owed: p.advance!.owed }))
+  const rules = { ...s.rules }, plannedRules = { ...s.plannedRules }
+  for (const k of ['pf', 'esi', 'pt'] as const) {
+    const plan = plannedRules[k]
+    if (!plan || plan.from > month + '-01') continue
+    applyRule(rules, k, plan.rate, plan.limit)
+    delete plannedRules[k]
+  }
+  return { month, people, extras, rules, plannedRules }
+}

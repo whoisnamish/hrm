@@ -134,6 +134,31 @@ export interface Branch {
   holidays: Holiday[]
 }
 
+/** Something a person in Sales sold. */
+export interface Sale {
+  id: number
+  person: string
+  day: string
+  amount: number
+  customer: string
+  note: string
+}
+
+/** A file HR keeps. Without a person it belongs to the whole company. */
+export interface Doc {
+  id: number
+  person: string
+  title: string
+  /** The name of the file that was added. */
+  file: string
+  size: number
+  path: string
+  /** The person is asked to agree to it. */
+  ask: boolean
+  added: string
+  agreed?: string
+}
+
 export interface HistoryEntry {
   id: number
   person: string

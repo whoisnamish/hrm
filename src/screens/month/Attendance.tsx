@@ -7,7 +7,7 @@ import { attendanceRows, fileName, saveCsv, savedText, TOTALS } from '@/lib/file
 import { count } from '@/lib/format'
 import { go, useRoute } from '@/router'
 import {
-  attendanceTodo, canLock, clearDay, lockAttendance, markAllPresent, markDay, markOf, needsReason, onPayroll, openRequests, peopleIn, row, unlockAttendance, useStore,
+  attendanceRate, attendanceTodo, canLock, clearDay, isLate, lockAttendance, markAllPresent, markDay, needsReason, onPayroll, openRequests, peopleIn, row, today, unlockAttendance, useStore,
 } from '@/store'
 import type { DayStatus, Mark, Person } from '@/types'
 import { Avatar, Button, Card, Field, Form, Icon, PageHead, Pan, Pop, say, Tabs, Tag, useMistake, CardHead } from '@/ui/kit'
@@ -46,12 +46,12 @@ export function Attendance() {
         {view === 'register' && <SheetTools month={month} setMonth={setMonth} />}
       </div>
       {!s.attendanceLocked && s.unlockReason && <p className="pnote blue"><Icon of={LockOpen} />Unlocked by {s.hr.name}. Reason: “{s.unlockReason}”</p>}
-      <div className="stage"><Pan id={view} direction={direction}>{view === 'today' ? <Today /> : view === 'summary' ? <Overview /> : <Sheet month={month} />}</Pan></div>
+      <div className="stage"><Pan id={view} direction={direction}>{view === 'today' ? <Today /> : view === 'summary' ? <Overview /> : <Sheet key={month} month={month} />}</Pan></div>
     </div>
   )
 }
 
-const Overview = () => <div className="stack"><ByDay /><div className="halves"><Summary /><HalfDays /></div></div>
+const Overview = () => <div className="stack"><div className="halves"><Summary /><HalfDays /></div><ByDay /></div>
 
 function Unlock() {
   const [why, setWhy] = useState('')
@@ -73,16 +73,14 @@ function Unlock() {
 /** The only place where today is marked. From tomorrow, the register can correct it. */
 function Today() {
   const s = useStore()
-  const list = peopleIn(s, [TODAY]).map((p) => ({ p, status: row(s, p, [TODAY])[0]!, mark: markOf(s, p.id, TODAY) }))
-  const working = list.filter((x) => x.status !== 'WO' && x.status !== 'H')
-  const here = working.filter((x) => ['P', 'HD', 'WH', 'OD'].includes(x.status)).sort((a, b) => (b.mark?.time ?? '').localeCompare(a.mark?.time ?? ''))
-  const waiting = working.filter((x) => x.status === 'Q')
-  const away = working.filter((x) => ['L', 'UL', 'UH', 'A'].includes(x.status))
+  const { working, here, waiting, away } = today(s)
+  const late = here.filter((x) => isLate(s, x.status, x.mark?.time)).length
   if (!working.length) return <Card><p className="empty">{dayMonth(TODAY)} is a day off.</p></Card>
-  const line = ({ p, status, mark }: (typeof list)[number]) => (
+  const line = ({ p, status, mark }: (typeof working)[number]) => (
     <div className="row" key={p.id} style={{ flexWrap: 'nowrap' }}>
       <Avatar name={p.name} />
       <div className="grow"><b>{p.name}</b><p>{status === 'Q' ? p.role : [status === 'P' ? '' : STATUS[status], mark?.time && `In at ${mark.time}`].filter(Boolean).join('. ') || STATUS[status]}</p></div>
+      {isLate(s, status, mark?.time) && <Tag tone="amber">Late</Tag>}
       {(EDITABLE.includes(status) || status === 'Q') && <CheckIn person={p} status={status} mark={mark} />}
     </div>
   )
@@ -100,7 +98,7 @@ function Today() {
         <Card className="deep pad">
           <div className="cardhead"><span className="chip glass"><Icon of={CalendarCheck} /></span><h3>{weekday(TODAY)}, {dayMonth(TODAY)}</h3></div>
           <p className="key">{here.length} of {working.length}</p>
-          <p className="soft small" style={{ marginTop: 8 }}>checked in. {count(away.length, 'person', 'people')} away.</p>
+          <p className="soft small" style={{ marginTop: 8 }}>checked in{late > 0 && `, ${late} late`}. {count(away.length, 'person', 'people')} away.</p>
         </Card>
         {away.length > 0 && <Card><CardHead icon={CalendarDays} title="Away" /><div className="rows" {...scrolls('Away')}>{away.map(line)}</div></Card>}
       </div>
@@ -163,13 +161,12 @@ function ByDay() {
 
 function Summary() {
   const s = useStore()
-  const all = onPayroll(s).flatMap((p) => row(s, p, DAYS)).filter((d) => !'WO H X Q'.split(' ').includes(d))
+  const { all, rate } = attendanceRate(s)
   const n = (...l: DayStatus[]) => all.filter((d) => l.includes(d)).length
-  const worked = n('P', 'WH', 'OD') + n('HD') / 2
   return (
     <Card className="deep pad">
       <div className="cardhead"><span className="chip glass"><Icon of={CalendarCheck} /></span><h3>Attendance</h3></div>
-      <p className="key">{((worked / (all.length || 1)) * 100).toFixed(1)}%</p>
+      <p className="key">{rate}%</p>
       <p className="soft small" style={{ margin: '8px 0 24px' }}>of {all.length} marked days in {PERIOD.name}</p>
       <Split light parts={[
         { name: 'Worked', value: n('P', 'WH', 'OD'), shown: n('P', 'WH', 'OD'), colour: '#fff' },
@@ -224,26 +221,37 @@ function Sheet({ month }: { month: string }) {
   const rows = people.map((p) => row(s, p, dates))
   const locked = s.attendanceLocked && month === PERIOD.key
   const branch = s.branches[0]!
+  // Half a month at a time leaves room to read it. It opens on the half with more left to mark.
+  const HALF = 15
+  const open = (from: number, to: number) => (locked ? 0 : rows.reduce((n, r) => n + r.slice(from, to).filter((v, i) => v === 'Q' && dates[from + i]! < TODAY).length, 0))
+  const left = [open(0, HALF), open(HALF, dates.length)]
+  const [half, setHalf] = useState(() => (left[1]! > left[0]! ? 1 : 0))
+  const from = half * HALF
+  const shown = half ? dates.slice(HALF) : dates.slice(0, HALF)
+  const halves = [['0', `1 to ${HALF}`], ['1', `${HALF + 1} to ${dates.length}`]].map(([key, name], i) => ({ key: key!, name: left[i] ? `${name}, ${left[i]} to mark` : name }))
   return (
-    <Card className="full register" style={{ '--rows': people.length } as React.CSSProperties}>
+    <Card className="full register">
+      <div className="sheethead">
+        <p className="soft grow">{locked ? 'Locked. Nothing here can change.' : `Click a box to mark it, or a blue date to mark everyone left as present.${month === TODAY.slice(0, 7) ? ' Today is marked under Check-in.' : ''}`}</p>
+        <Tabs label="Days" value={String(half)} items={halves} onChange={(k) => setHalf(Number(k))} />
+      </div>
       <div className="sheetwrap" tabIndex={0} role="region" aria-label="Attendance register">
         <table className="sheet">
           <thead>
             <tr>
               <th className="who">Name</th>
-              {dates.map((d, i) => {
-                const open = rows.filter((r) => r[i] === 'Q').length
+              {shown.map((d, i) => {
+                const open = rows.filter((r) => r[from + i] === 'Q').length
                 const label = <>{weekday(d)[0]}<br />{dayOf(d)}</>
                 return <th key={d} className={isOff(d, branch) ? 'off' : ''}>{open && !locked && d < TODAY ? <DayHead date={d} open={open}>{label}</DayHead> : label}</th>
               })}
               {TOTALS.map((t) => <th key={t.name} className="sum">{t.name}</th>)}
             </tr>
           </thead>
-          <tbody>{people.map((p, i) => <SheetRow key={p.id} person={p} dates={dates} row={rows[i]!} marks={s.attendance[p.id]} locked={locked} />)}</tbody>
+          <tbody>{people.map((p, i) => <SheetRow key={p.id} person={p} dates={shown} from={from} row={rows[i]!} marks={s.attendance[p.id]} locked={locked} />)}</tbody>
         </table>
       </div>
       <div className="legend sheetkey">
-        {!locked && <p>Click a box to mark it, or a blue date to mark everyone left as present.{month === TODAY.slice(0, 7) && ' Today is marked under Check-in.'}</p>}
         {(['P', 'HD', 'A', 'L', 'UL', 'WH', 'OD', 'WO', 'H', 'Q'] as DayStatus[]).map((k) => <span key={k}><span className={`cell ${k}`} aria-hidden>{LETTER[k]}</span>{STATUS[k]}</span>)}
         <span><span className="cell fixed" aria-hidden />Corrected</span>
       </div>
@@ -259,13 +267,13 @@ function DayHead({ date, open, children }: { date: string; open: number; childre
   )
 }
 
-type RowProps = { person: Person; dates: string[]; row: DayStatus[]; marks?: Record<string, Mark>; locked: boolean }
-const SheetRow = memo(function SheetRow({ person, dates, row, marks, locked }: RowProps) {
+type RowProps = { person: Person; /** The days on screen, which start at `from` in the month's row. */ dates: string[]; from: number; row: DayStatus[]; marks?: Record<string, Mark>; locked: boolean }
+const SheetRow = memo(function SheetRow({ person, dates, from, row, marks, locked }: RowProps) {
   return (
     <tr>
       <th className="who" scope="row"><span><Avatar name={person.name} size="s" />{person.name}</span></th>
-      {row.map((v, i) => {
-        const date = dates[i]!, mark = marks?.[date]
+      {dates.map((date, i) => {
+        const v = row[from + i]!, mark = marks?.[date]
         const fixed = mark?.changes ? 'fixed' : ''
         if (v === 'X') return <td key={date} />
         const open = !locked && date < TODAY && (EDITABLE.includes(v) || v === 'Q')

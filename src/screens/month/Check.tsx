@@ -1,12 +1,12 @@
 import { ArrowDownRight, ArrowUpRight, ChevronDown, CircleAlert, Download, Equal, Table2, Lock, PieChart, TrendingUp, Users } from 'lucide-react'
 import { useState } from 'react'
 import { Split, Trend } from '@/charts/charts'
-import { EARLIER_MONTHS, PERIOD } from '@/data/seed'
+import { PERIOD } from '@/data/seed'
 import { MONTHS } from '@/lib/dates'
 import { fileName, PAY_COLUMNS, salaryRows, saveCsv, savedText } from '@/lib/files'
 import { rupees } from '@/lib/format'
 import { go } from '@/router'
-import { explain, lastTotal, lockPayroll, missingBank, onPayroll, salary, total, useStore, type Look } from '@/store'
+import { earlierMonths, explain, lastTotal, lockPayroll, missingBank, onPayroll, salary, total, useStore, type Look } from '@/store'
 import { Avatar, Button, Card, CardHead, Chip, Confirm, Icon, PageHead, Reveal, Rolling, say, Tag } from '@/ui/kit'
 import { Working } from '@/ui/payslip'
 
@@ -24,7 +24,8 @@ export function Check() {
   const diff = net - before
   const sum = (f: (l: Look) => number) => looks.reduce((n, l) => n + f(l), 0)
   const noBank = people.filter(missingBank)
-  const months = [...(s.sample ? [...EARLIER_MONTHS, { month: '2026-11', net: before, people: 23 }] : []), { month: PERIOD.key, net, people: people.length }]
+  const earlier = earlierMonths(s)
+  const months = [...earlier, { month: PERIOD.key, net, people: people.length }]
   return (
     <div className="stack">
       <PageHead title="Check" text={s.locked ? 'Payroll is locked. These figures are final.' : s.attendanceLocked ? 'Only salaries that need a look are open below.' : 'An early look. Lock attendance first to make it final.'}>
@@ -37,7 +38,7 @@ export function Check() {
       </PageHead>
       <div className="cols">
         <Card>
-          <CardHead icon={TrendingUp} title={`To pay for ${PERIOD.name}`}><span className="right">{s.sample && <Tag tone="" icon={diff >= 0 ? ArrowUpRight : ArrowDownRight}>{rupees(Math.abs(diff))} {diff >= 0 ? 'more' : 'less'} than {PERIOD.previous}</Tag>}</span></CardHead>
+          <CardHead icon={TrendingUp} title={`To pay for ${PERIOD.name}`}><span className="right">{before > 0 && <Tag tone="" icon={diff >= 0 ? ArrowUpRight : ArrowDownRight}>{rupees(Math.abs(diff))} {diff >= 0 ? 'more' : 'less'} than {PERIOD.previous}</Tag>}</span></CardHead>
           <div style={{ padding: '0 24px 16px' }}>
             <p className="key" style={{ marginBottom: 16 }}><Rolling value={net} format={rupees} /></p>
             {months.length > 1 && <Trend points={months.map((m) => { const name = MONTHS[Number(m.month.slice(5)) - 1]!; return { label: name.slice(0, 3), name, value: m.net, note: `${m.people} people` } })} />}
@@ -65,7 +66,7 @@ export function Check() {
       )}
       {changed.length > 0 && (
         <Card>
-          <CardHead icon={Users} title={s.sample ? `Changed since ${PERIOD.previous}` : 'First month here'}><Tag>{changed.length}</Tag></CardHead>
+          <CardHead icon={Users} title={before > 0 ? `Changed since ${PERIOD.previous}` : 'First month here'}><Tag>{changed.length}</Tag></CardHead>
           <div className="rows enter">{changed.map((l, i) => <LookRow key={l.person.id} look={l} index={i} />)}</div>
         </Card>
       )}

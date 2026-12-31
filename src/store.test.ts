@@ -222,3 +222,65 @@ it('writes a login reset into the history', () => {
   store.resetLogin('EMP001')
   expect(now().history.some((h) => h.person === 'EMP001' && h.title === 'Login reset')).toBe(true)
 })
+
+it('keeps saved work from the version before working hours and pay day', () => {
+  const { hours: _h, payDay: _p, ...old } = now()
+  const { address: _a, pan: _n, tan: _t, pfCode: _f, esiCode: _e, ...company } = old.company
+  expect(store.migrate({ ...old, me: 'EMP002', company: { ...company, name: 'Mine' } }, 3)).toMatchObject({ me: 'EMP002', company: { name: 'Mine', pan: '' }, hours: { start: '09:30' }, payDay: 7 })
+})
+
+it('calls someone late only after the minutes allowed', () => {
+  expect(store.isLate(now(), 'P', '09:40')).toBe(false)
+  expect(store.isLate(now(), 'P', '09:41')).toBe(true)
+  expect(store.isLate(now(), 'WH', '11:00')).toBe(false)
+  expect(store.isLate(now(), 'P')).toBe(false)
+})
+
+it('carries raises, advances and planned rates into the next month', () => {
+  store.recordChange('EMP001', { kind: 'raise', pay: 36000 }, '2027-01-11', 'Good work')
+  store.saveRule('pt', 150, 0, '2027-01-01')
+  const n = store.nextMonth(now()), of = (id: string) => n.people.find((p) => p.id === id)!
+  expect(n.month).toBe('2027-01')
+  expect(of('EMP001')).toMatchObject({ pay: 32000, raise: { to: 36000, fromDay: 11 } })
+  const vikram = n.people.find((p) => p.name === 'Vikram Singh')!
+  expect(vikram.pay).toBe(48000)
+  expect(vikram.raise).toBeUndefined()
+  expect(n.rules.professionalTax).toBe(150)
+  expect(n.extras.every((e) => e.type === 'Advance recovery' && e.amount <= e.owed!)).toBe(true)
+  // Opening the month twice changes nothing more.
+  expect(store.nextMonth({ ...now(), people: n.people }).people.find((p) => p.name === 'Vikram Singh')!.pay).toBe(48000)
+})
+
+it('keeps targets by month and adds up only that month’s sales', () => {
+  store.setTargets('2027-01', { EMP011: 600000, EMP002: 0 })
+  expect(now().targets['2027-01']).toMatchObject({ EMP011: 600000 })
+  expect(now().targets['2027-01']).not.toHaveProperty('EMP002')
+  expect(now().targets['2026-12']!.EMP002).toBe(450000)
+  store.addSale({ person: 'EMP011', day: '2027-01-01', amount: 50000, customer: 'Asha Traders', note: '' })
+  expect(store.soldBy(now(), '2027-01', 'EMP011')).toBe(50000)
+  expect(store.soldBy(now(), '2026-12', 'EMP011')).toBe(96000 + 210000 + 228000)
+  store.removeSale(now().sales[0]!.id)
+  expect(store.soldBy(now(), '2027-01')).toBe(0)
+})
+
+it('finds the Sales team by department name', () => {
+  expect(['Sales', 'Sales and Marketing', 'Field sales'].every(store.sells)).toBe(true)
+  expect(['Wholesalers', 'Support', 'Salesforce'].some(store.sells)).toBe(false)
+  expect(store.sellers(now())).toHaveLength(5)
+})
+
+it('asks for agreement once and writes documents into the history', () => {
+  expect(store.toAgree(now(), 'EMP017').map((d) => d.title)).toEqual(['Laptop agreement'])
+  store.agreeTo(4)
+  expect(store.toAgree(now(), 'EMP017')).toEqual([])
+  store.addDocument({ person: 'EMP017', title: 'New contract', file: 'c.pdf', size: 9, path: 'x', ask: true })
+  expect(now().history[0]).toMatchObject({ person: 'EMP017', title: 'Document added', remark: 'New contract' })
+  store.removeDocument(now().documents[0]!.id)
+  expect(now().history[0]!.title).toBe('Document removed')
+})
+
+it('gives an older saved sample its sales, and an older test company none', () => {
+  const { sales: _s, targets: _t, documents: _d, ...old } = now()
+  expect(store.migrate(old, 4).sales.length).toBeGreaterThan(0)
+  expect(store.migrate({ ...old, sample: false }, 4)).toMatchObject({ sales: [], targets: {}, documents: [] })
+})
