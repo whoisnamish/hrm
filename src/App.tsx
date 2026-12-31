@@ -1,7 +1,10 @@
-import { CalendarCheck, IndianRupee, Palmtree, RotateCcw, Settings, Smartphone, SquareUser, Users } from 'lucide-react'
+import { CalendarCheck, IndianRupee, LogIn, Palmtree, RotateCcw, Settings, Smartphone, SquareUser, Users } from 'lucide-react'
 import { Tooltip } from 'radix-ui'
+import { openMode, REAL } from '@/clock'
+import { useCloud } from '@/cloud'
 import { go, MY_PLACES, useRoute } from '@/router'
 import { SignIn } from '@/screens/Account'
+import { Door } from '@/screens/Door'
 import { Employee } from '@/screens/Employee'
 import { Frame } from '@/screens/Frame'
 import { Waiting } from '@/screens/Join'
@@ -18,10 +21,11 @@ export function App() {
   const signedIn = useStore((s) => s.signedIn)
   const viewer = useStore((s) => s.viewer)
   const joining = useStore((s) => !!joiner(s))
+  const ready = useCloud((c) => !REAL || c.stage === 'in')
   return (
     <Tooltip.Provider delayDuration={500} skipDelayDuration={400}>
-      {!signedIn ? <SignIn /> : viewer === 'employee' ? (joining ? <Waiting /> : <Employee />) : <Office />}
-      <SampleSwitch />
+      {!ready ? <Door /> : !signedIn ? <SignIn /> : viewer === 'employee' ? (joining ? <Waiting /> : <Employee />) : <Office />}
+      {!REAL && <SampleSwitch />}
       <Toast />
     </Tooltip.Provider>
   )
@@ -50,7 +54,7 @@ function Office() {
   )
 }
 
-/** Only for the sample. Goes away once people sign in for real. */
+/** Only for the sample. */
 function SampleSwitch() {
   const viewer = useStore((s) => s.viewer)
   const sample = useStore((s) => s.sample)
@@ -60,6 +64,7 @@ function SampleSwitch() {
     <div className="sample">
       <span className="soft">{sample ? 'Made-up data' : 'Test company'}</span>
       <Button icon={other === 'hr' ? SquareUser : Smartphone} onClick={() => { if (other === 'employee' && !someone) return say('Add a person first'); update((s) => { s.viewer = other; s.signedIn = true }); go(other === 'hr' ? 'month' : 'my-leave', '', '', 1) }}>{other === 'hr' ? 'See as HR' : 'See as employee'}</Button>
+      {!import.meta.env.VITE_SAMPLE && <Button icon={LogIn} onClick={() => openMode('real')}>Sign in</Button>}
       <Button icon={RotateCcw} aria-label="Start the sample again" onClick={() => { reset(); go(viewer === 'hr' ? 'month' : 'my-leave', '', '', -1); say('Sample started again') }} style={{ width: 40, padding: 0 }} />
     </div>
   )

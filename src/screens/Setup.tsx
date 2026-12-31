@@ -1,7 +1,9 @@
 import { ArrowLeft, Briefcase, Building2, CalendarCheck, CalendarHeart, Check, ChevronRight, Clock3, IndianRupee, Landmark, MapPin, Minus, Network, Palmtree, PieChart, Plus, ShieldCheck, Stethoscope, Trash2, Umbrella, X, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { PERIOD, STATES, TODAY } from '@/data/seed'
-import { dayMonth, WEEKDAYS } from '@/lib/dates'
+import { REAL } from '@/clock'
+import { setHr } from '@/cloud'
+import { dayMonth, shiftMonth, WEEKDAYS } from '@/lib/dates'
 import { count, days, normalise, parseMoney, rupees } from '@/lib/format'
 import { go, swap, useRoute } from '@/router'
 import { inUse, onPayroll, saveRule, update, useStore, type RuleKind, type State } from '@/store'
@@ -350,7 +352,7 @@ function StructureForm() {
 
 function RuleForm({ kind, trigger }: { kind: RuleKind; trigger: React.ReactNode }) {
   const r = useStore((s) => s.rules)
-  const [f, set] = useState({ rate: '', limit: '', from: '2027-01-01' })
+  const [f, set] = useState({ rate: '', limit: '', from: shiftMonth(PERIOD.key, 1) + '-01' })
   const m = useMistake()
   const rate = { pf: r.pfRate, esi: r.esiRate, pt: r.professionalTax }[kind]
   const limit = { pf: r.pfCap, esi: r.esiLimit, pt: 0 }[kind]
@@ -416,7 +418,8 @@ function Access() {
   const s = useStore()
   const [who, setWho] = useState('')
   const m = useMistake()
-  const others = onPayroll(s).filter((p) => !s.access.some((a) => a.name === p.name))
+  // Someone needs a login before they can get access.
+  const others = REAL ? s.people.filter((p) => s.logins.some((l) => l.person === p.id && l.role !== 'hr')) : onPayroll(s).filter((p) => !s.access.some((a) => a.name === p.name))
   return (
     <>
     <Card>
@@ -424,7 +427,7 @@ function Access() {
         <span className="right">
           <Pop title="Give full HR access" text="They will see everyone’s pay and personal details." trigger={<Button kind="dark" icon={Plus}>Add person</Button>} onOpen={(o) => { if (o) { setWho(''); m.clear() } }}>
             {(close) => (
-              <Form onSend={() => { const p = others.find((x) => x.id === who); if (!p) return m.fail('who', 'Choose a person.'); close(); update((d) => void d.access.push({ name: p.name, role: p.role })); say('Access given') }}>
+              <Form onSend={() => { const p = others.find((x) => x.id === who); if (!p) return m.fail('who', 'Choose a person.'); close(); if (REAL) return void setHr(s.logins.find((l) => l.person === p.id)!.user, true).then((wrong) => say(wrong || 'Access given')); update((d) => void d.access.push({ name: p.name, role: p.role })); say('Access given') }}>
                 <Select label="Person" name="who" value={who} onChange={setWho} placeholder="Choose a person" options={others.map((p) => ({ value: p.id, name: p.name, face: true }))} mistake={m.mistake} />
                 <div className="formend"><Button kind="dark" type="submit">Save</Button></div>
               </Form>
@@ -434,9 +437,9 @@ function Access() {
       </CardHead>
       <div className="rows">
         {s.access.map((a, i) => (
-          <div className="row" key={a.name} style={{ flexWrap: 'nowrap' }}><Avatar name={a.name} /><div className="grow"><b>{a.name}</b><p>{a.role}</p></div>
+          <div className="row" key={a.user ?? a.name} style={{ flexWrap: 'nowrap' }}><Avatar name={a.name} /><div className="grow"><b>{a.name}</b><p>{a.role}</p></div>
             {i === 0 ? <Tag>You</Tag> : s.access.length < 3 ? <Pop title="One more is needed first" text="Add someone else before removing this person, so your own leave can still be approved." trigger={<Button icon={Trash2}>Remove</Button>} />
-              : <Button icon={Trash2} onClick={() => { update((d) => void d.access.splice(i, 1)); say('Access removed') }}>Remove</Button>}
+              : <Button icon={Trash2} onClick={() => { if (REAL) return void setHr(a.user!, false).then((wrong) => say(wrong || 'Access removed')); update((d) => void d.access.splice(i, 1)); say('Access removed') }}>Remove</Button>}
           </div>
         ))}
       </div>

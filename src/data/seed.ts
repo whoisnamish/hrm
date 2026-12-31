@@ -1,10 +1,13 @@
 /** A made-up company. No real person, number or bank account appears here. */
-import { isOff, addDays } from '@/lib/dates'
+import { REAL, REAL_PERIOD, REAL_TODAY } from '@/clock'
+import { isOff, addDays, monthDays, monthName, MONTHS, shiftMonth } from '@/lib/dates'
 import type { Branch, DayStatus, Extra, HistoryEntry, Joiner, LeaveRequest, LeaveType, Mark, PayRules, Person, SalaryStructure } from '@/types'
 
-/** The month being paid, and the day the sample is set on. */
-export const PERIOD = { key: '2026-12', name: 'December', label: 'December 2026', previous: 'November', next: 'January', days: 31 }
-export const TODAY = '2027-01-01'
+/** The month being paid, and today. The sample is set on one fixed day. */
+const key = REAL ? REAL_PERIOD : '2026-12'
+const nameOf = (k: string) => MONTHS[Number(k.slice(5)) - 1]!
+export const PERIOD = { key, name: nameOf(key), label: monthName(key), previous: nameOf(shiftMonth(key, -1)), next: nameOf(shiftMonth(key, 1)), days: monthDays(key).length }
+export const TODAY = REAL ? REAL_TODAY : '2027-01-01'
 export const HR_ID = 'EMP001'
 export const HR_NAME = 'Aarti Joshi'
 export const OWNER_NAME = 'Nikhil Rao'

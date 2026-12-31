@@ -1,5 +1,7 @@
 import { Check, Download, FileText, Landmark, Lock, Pause, Play, Plus, Receipt, Search, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
+import { REAL } from '@/clock'
+import { startNextMonth } from '@/cloud'
 import { PERIOD } from '@/data/seed'
 import { dayMonth, dayOf, monthDays } from '@/lib/dates'
 import { bankFile, csv, fileName, payslips, pfEsiFile, save, savedText } from '@/lib/files'
@@ -7,7 +9,7 @@ import { count, parseMoney, rupees } from '@/lib/format'
 import { calculateFinalPay } from '@/payroll/engine'
 import { go } from '@/router'
 import { addPayment, allFiles, currentPay, findPerson, isHeld, joinsLater, lastSalary, markDownloaded, missingBank, onPayroll, salary, toggleHold, useStore, type FileKind } from '@/store'
-import type { Person } from '@/types'
+import type { PayResult, Person } from '@/types'
 import { Avatar, Button, Card, CardHead, Chip, Field, Form, Icon, PageHead, Pair, Pop, say, Select, Tag, useMistake } from '@/ui/kit'
 
 const MONTH_END = `${PERIOD.key}-${PERIOD.days}`
@@ -15,6 +17,7 @@ const MONTH_END = `${PERIOD.key}-${PERIOD.days}`
 export function Pay() {
   const s = useStore()
   const [find, setFind] = useState('')
+  const [opening, setOpening] = useState(false)
   const people = onPayroll(s)
   if (!s.locked)
     return (
@@ -37,7 +40,8 @@ export function Pay() {
         <section className="card iris finish enter">
           <div className="tick"><Icon of={Check} /></div>
           <h1 tabIndex={-1}>{PERIOD.name} is done</h1>
-          <p className="soft">{paid.length} people, {rupees(amount)}.{held > 0 && ` ${held} on hold.`} Nothing left to do until {PERIOD.next} closes.</p>
+          <p className="soft">{paid.length} people, {rupees(amount)}.{held > 0 && ` ${held} on hold.`} {REAL ? `Open ${PERIOD.next} when you’re ready.` : `Nothing left to do until ${PERIOD.next} closes.`}</p>
+          {REAL && <Button kind="main" disabled={opening} style={{ marginTop: 16 }} onClick={async () => { setOpening(true); const wrong = await startNextMonth(); setOpening(false); if (wrong) say(wrong) }}>Open {PERIOD.next}</Button>}
         </section>
       ) : <PageHead title="Pay" text={`Payroll is locked. ${rupees(amount)} to ${paid.length} people, due by ${s.payDay} ${PERIOD.next}.`} />}
       <div className="thirds">
@@ -147,11 +151,13 @@ function Correction() {
 }
 
 /** Earlier months can be read and downloaded, never changed. */
-export function PastMonth({ name, paidOn }: { name: string; paidOn: string }) {
+export function PastMonth({ label, paidOn, month }: { label: string; paidOn?: string; month?: string }) {
   const s = useStore()
-  const list = onPayroll(s).map((p) => [p, lastSalary(p)] as const).filter((x): x is [Person, NonNullable<(typeof x)[1]>] => !!x[1] && x[0].since < (name === 'October' ? '2026-10' : '2026-11-30'))
+  const name = label.split(' ')[0]!
+  const list = month
+    ? s.people.flatMap((p): [Person, PayResult][] => { const m = s.past[month]?.[p.id]; return m ? [[p, m]] : [] })
+    : onPayroll(s).map((p) => [p, lastSalary(p)] as const).filter((x): x is [Person, PayResult] => !!x[1] && x[0].since < (name === 'October' ? '2026-10' : '2026-11-30'))
   const net = list.reduce((n, [, m]) => n + m.net, 0)
-  const label = `${name} 2026`
   const files: [string, string, LucideIcon, () => void][] = [
     ['Bank file', `${list.length} payments, ${rupees(net)}`, Landmark, () => save(fileName('bank file', label) + '.csv', csv([['Employee ID', 'Name', 'Amount'], ...list.map(([p, m]) => [p.id, p.name, m.net])]), 'text/csv')],
     ['Payslips', `${list.length} pages in one PDF`, FileText, () => save(fileName('payslips', label) + '.pdf', payslips(s.company, label, list), 'application/pdf')],
@@ -159,7 +165,7 @@ export function PastMonth({ name, paidOn }: { name: string; paidOn: string }) {
   ]
   return (
     <div className="stack">
-      <PageHead title={`${name} is done`} text={`${list.length} people paid on ${paidOn}. Locked, so nothing here can change.`}><Tag icon={Lock}>Locked</Tag></PageHead>
+      <PageHead title={`${name} is done`} text={`${list.length} people${paidOn ? ` paid on ${paidOn}` : ''}. Locked, so nothing here can change.`}><Tag icon={Lock}>Locked</Tag></PageHead>
       <div className="thirds">
         {files.map(([title, text, icon, onSave]) => (
           <Card className="pad" key={title}>

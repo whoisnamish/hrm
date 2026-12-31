@@ -235,3 +235,18 @@ it('calls someone late only after the minutes allowed', () => {
   expect(store.isLate(now(), 'WH', '11:00')).toBe(false)
   expect(store.isLate(now(), 'P')).toBe(false)
 })
+
+it('carries raises, advances and planned rates into the next month', () => {
+  store.recordChange('EMP001', { kind: 'raise', pay: 36000 }, '2027-01-11', 'Good work')
+  store.saveRule('pt', 150, 0, '2027-01-01')
+  const n = store.nextMonth(now()), of = (id: string) => n.people.find((p) => p.id === id)!
+  expect(n.month).toBe('2027-01')
+  expect(of('EMP001')).toMatchObject({ pay: 32000, raise: { to: 36000, fromDay: 11 } })
+  const vikram = n.people.find((p) => p.name === 'Vikram Singh')!
+  expect(vikram.pay).toBe(48000)
+  expect(vikram.raise).toBeUndefined()
+  expect(n.rules.professionalTax).toBe(150)
+  expect(n.extras.every((e) => e.type === 'Advance recovery' && e.amount <= e.owed!)).toBe(true)
+  // Opening the month twice changes nothing more.
+  expect(store.nextMonth({ ...now(), people: n.people }).people.find((p) => p.name === 'Vikram Singh')!.pay).toBe(48000)
+})

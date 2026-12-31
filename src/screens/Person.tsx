@@ -3,14 +3,15 @@ import { useState, type ReactNode } from 'react'
 import { Ring } from '@/charts/charts'
 import { PERIOD, TODAY } from '@/data/seed'
 import { checkDetails, checkEmail, checkIfsc, checkUnique, clean, NO_UAN } from '@/lib/checks'
-import { ageOn, dayMonth, fullDate } from '@/lib/dates'
+import { addDays, ageOn, dayMonth, fullDate } from '@/lib/dates'
 import { groups, mask, mobileText, normalise, parseMoney, rupees } from '@/lib/format'
 import { go, useRoute } from '@/router'
-import { canWithdraw, currentPay, finalPaid, firstPassword, giveAdvance, joinsLater, recordChange, resetLogin, saveDetails, useStore, type Change } from '@/store'
+import { canWithdraw, currentPay, finalPaid, giveAdvance, joinsLater, recordChange, resetLogin, saveDetails, useStore, type Change } from '@/store'
 import type { Details, Person as TPerson } from '@/types'
 import { DateField } from '@/ui/calendar'
 import { Avatar, Button, Card, CardHead, Chip, Field, Form, Icon, Pair, Pop, say, Select, Switch, Tag, useMistake } from '@/ui/kit'
 import { personTag, tenure } from './People'
+import { FirstLogin } from './FirstLogin'
 import { EducationCard, WorkCard } from './PersonLists'
 
 /** The full record: a page of its own, or beside the list with what to see first passed in. */
@@ -125,7 +126,7 @@ function RecordChange({ person: p, main }: { person: TPerson; main: boolean }) {
   const { departments, designations } = s.company
   const kinds = KINDS.filter((k) => (k.kind !== 'transfer' || s.branches.length > 1 || departments.length > 1) && (k.kind !== 'exit' || !p.lastDay) && (k.kind !== 'withdraw' || canWithdraw(s, p)))
   const current = KINDS.find((k) => k.kind === kind)
-  const choose = (k: Change['kind']) => { setKind(k); set({ pay: '', role: '', branch: p.branch, department: p.department, date: k === 'exit' ? '2027-01-15' : TODAY, remark: '' }) }
+  const choose = (k: Change['kind']) => { setKind(k); set({ pay: '', role: '', branch: p.branch, department: p.department, date: k === 'exit' ? addDays(TODAY, 14) : TODAY, remark: '' }) }
   const send = (close: () => void) => {
     const pay = parseMoney(f.pay)
     if (kind === 'promotion' && !f.role) return m.fail('role', 'Choose the new designation.')
@@ -197,11 +198,9 @@ function Advance({ person: p }: { person: TPerson }) {
 }
 
 function ResetLogin({ person: p }: { person: TPerson }) {
-  const [password, setPassword] = useState('')
   return (
-    <Pop title="New first password" trigger={<Button>Reset login</Button>} onOpen={(o) => { if (o) { setPassword(firstPassword()); resetLogin(p.id) } }}>
-      <p className="password">{password}</p>
-      <p className="soft">Pass it on. They’ll choose their own when they sign in.</p>
+    <Pop title="New first password" trigger={<Button>Reset login</Button>} onOpen={(o) => { if (o) resetLogin(p.id) }}>
+      <FirstLogin person={p} />
     </Pop>
   )
 }

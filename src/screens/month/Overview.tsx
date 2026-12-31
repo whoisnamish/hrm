@@ -1,11 +1,11 @@
 import { Cake, CalendarCheck, CalendarDays, CalendarHeart, Check, ChevronRight, CircleAlert, Hourglass, IndianRupee, Landmark, ListTodo, PartyPopper, PieChart, ShieldCheck, TrendingUp, UserMinus, UserPlus, UserRound, Users, type LucideIcon } from 'lucide-react'
 import { Trend } from '@/charts/charts'
-import { EARLIER_MONTHS, PERIOD, TODAY } from '@/data/seed'
+import { PERIOD, TODAY } from '@/data/seed'
 import { addDays, MONTHS } from '@/lib/dates'
 import { count, rupees } from '@/lib/format'
 import { go, STEPS } from '@/router'
 import {
-  attendanceRate, attendanceTodo, blanks, explain, hasLeft, joinersForHr, joinsLater, lastTotal, missingBank, missingDetails, onPayroll, salary, stepsDone, today, total, useStore, waitingForHr, type State,
+  attendanceRate, attendanceTodo, blanks, earlierMonths, explain, hasLeft, joinersForHr, joinsLater, missingBank, missingDetails, onPayroll, salary, stepsDone, today, total, useStore, waitingForHr, type State,
 } from '@/store'
 import { Button, Card, CardHead, Chip, Icon, PageHead, Tag } from '@/ui/kit'
 import { showPeople } from '../People'
@@ -68,7 +68,8 @@ export function Overview() {
   const staff = s.people.filter((p) => !hasLeft(p) && !joinsLater(p)).length
   const teams = s.company.departments.map((name) => { const l = people.filter((p) => p.department === name); return { name, n: l.length, cost: l.reduce((n, p) => n + salary(s, p).net, 0) } }).filter((t) => t.n).sort((a, b) => b.cost - a.cost)
   const most = Math.max(1, ...teams.map((t) => t.cost))
-  const months = s.sample ? [...EARLIER_MONTHS, { month: '2026-11', net: lastTotal(s), people: 23 }, { month: PERIOD.key, net, people: people.length }] : []
+  const earlier = earlierMonths(s)
+  const months = earlier.length ? [...earlier, { month: PERIOD.key, net, people: people.length }] : []
   return (
     <div className="stack">
       <PageHead title="Overview" text={todo.length ? `${count(todo.length, 'thing needs', 'things need')} you.` : 'Nothing needs you right now.'}>

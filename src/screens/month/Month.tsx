@@ -1,7 +1,8 @@
 import { CalendarCheck, Check as Tick, ChevronDown, Coins, IndianRupee, LayoutDashboard, Lock, SearchCheck } from 'lucide-react'
 import { PERIOD } from '@/data/seed'
+import { monthName } from '@/lib/dates'
 import { go, STEPS, useRoute } from '@/router'
-import { attendanceTodo, stepsDone, useStore } from '@/store'
+import { attendanceTodo, stepsDone, useStore, type State } from '@/store'
 import { Button, Card, Icon, Knob, Menu, MenuItem, Pan } from '@/ui/kit'
 import { Check } from './Check'
 import { Extras } from './Extras'
@@ -9,23 +10,27 @@ import { Insights } from './Insights'
 import { Overview } from './Overview'
 import { PastMonth, Pay } from './Pay'
 
+const NEXT = PERIOD.next.slice(0, 3)
 const LOOK = {
-  extras: { name: 'Extras', due: (day: number) => `Aim for ${day - 3} Jan`, icon: Coins, view: Extras },
-  check: { name: 'Check', due: (day: number) => `Aim for ${day - 2} Jan`, icon: SearchCheck, view: Check },
-  pay: { name: 'Pay', due: (day: number) => `Due ${day} Jan`, icon: IndianRupee, view: Pay },
+  extras: { name: 'Extras', due: (day: number) => `Aim for ${day - 3} ${NEXT}`, icon: Coins, view: Extras },
+  check: { name: 'Check', due: (day: number) => `Aim for ${day - 2} ${NEXT}`, icon: SearchCheck, view: Check },
+  pay: { name: 'Pay', due: (day: number) => `Due ${day} ${NEXT}`, icon: IndianRupee, view: Pay },
 }
-const PAST: Record<string, { name: string; paidOn: string }> = { november: { name: 'November', paidOn: '5 December' }, october: { name: 'October', paidOn: '6 November' } }
+interface Past { label: string; paidOn?: string; month?: string }
+const SAMPLE_PAST: Record<string, Past> = { november: { label: 'November 2026', paidOn: '5 December' }, october: { label: 'October 2026', paidOn: '6 November' } }
+const pastMonths = (s: State): Record<string, Past> =>
+  s.sample ? SAMPLE_PAST : Object.fromEntries(Object.keys(s.past).sort().reverse().map((month) => [month, { label: monthName(month), month }]))
 
 export function MonthTop() {
   const s = useStore()
   const part = useRoute((r) => r.route.part)
-  const past = s.sample ? PAST[part] : undefined
+  const past = pastMonths(s)[part]
   const n = past ? 3 : stepsDone(s).filter(Boolean).length
   return (
     <>
-      <Menu align="start" trigger={<button className="monthbtn press"><span className="h1">{past ? `${past.name} 2026` : PERIOD.label}</span><Icon of={ChevronDown} /></button>}>
+      <Menu align="start" trigger={<button className="monthbtn press"><span className="h1">{past?.label ?? PERIOD.label}</span><Icon of={ChevronDown} /></button>}>
         <MenuItem onSelect={() => go('month', '', '', 1)}>{PERIOD.label}</MenuItem>
-        {s.sample && Object.entries(PAST).map(([k, m]) => <MenuItem key={k} onSelect={() => go('month', k, '', -1)}>{m.name} 2026<Icon of={Lock} /></MenuItem>)}
+        {Object.entries(pastMonths(s)).map(([k, m]) => <MenuItem key={k} onSelect={() => go('month', k, '', -1)}>{m.label}<Icon of={Lock} /></MenuItem>)}
       </Menu>
       <span className="tag" style={{ background: '#fff' }}>{n} of 3 done</span>
     </>
@@ -36,8 +41,8 @@ export function Month() {
   const s = useStore()
   const { route, direction } = useRoute()
   const step = STEPS.find((k) => k === route.part)
-  const past = s.sample ? PAST[route.part] : undefined
-  if (past) return <Pan id={past.name} direction={direction}><PastMonth {...past} /></Pan>
+  const past = pastMonths(s)[route.part]
+  if (past) return <Pan id={past.label} direction={direction}><PastMonth {...past} /></Pan>
   if (route.part === 'insights') return <Pan id="insights" direction={direction}><Insights /></Pan>
   const done = stepsDone(s)
   const View = step ? LOOK[step].view : Overview
