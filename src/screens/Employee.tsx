@@ -136,7 +136,6 @@ function Home() {
 }
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const WORKED: DayStatus[] = ['P', 'WH', 'OD']
 
 /** This week, a box for each day. */
 function Week() {
@@ -153,9 +152,9 @@ function Week() {
         {week.map((d) => {
           const m = marks.get(d)!
           const [tone, icon, word]: [string, LucideIcon | null, string] =
-            WORKED.includes(m) ? ['blue', Check, m === 'P' ? 'Worked' : STATUS[m]]
-            : m === 'HD' ? ['blue', Check, 'Half-day']
-            : m === 'L' ? ['green', Palmtree, 'Leave']
+            m === 'P' ? ['green', Check, 'Worked'] : m === 'WH' || m === 'OD' ? ['blue', Check, STATUS[m]]
+            : m === 'HD' ? ['amber', Check, 'Half-day']
+            : m === 'L' ? ['purple', Palmtree, 'Leave']
             : m === 'A' || m === 'UL' || m === 'UH' ? ['red', null, m === 'A' ? 'Absent' : 'Unpaid']
             : m === 'WO' || m === 'H' ? ['off', Coffee, m === 'H' ? 'Holiday' : 'Off']
             // Marks from before the month being paid aren't loaded, so say nothing about them.
@@ -313,7 +312,7 @@ function Sheet({ open, onOpen, title, children }: { open: boolean; onOpen: (o: b
 
 // ---- Attendance: the same register HR fills in, for one person and read-only
 
-const TONE: Partial<Record<DayStatus, 'green' | 'amber' | 'red' | 'blue'>> = { HD: 'amber', A: 'red', UL: 'red', UH: 'red', L: 'green', WH: 'blue', OD: 'blue' }
+const TONE: Partial<Record<DayStatus, 'purple' | 'amber' | 'red' | 'blue'>> = { HD: 'amber', A: 'red', UL: 'red', UH: 'red', L: 'purple', WH: 'blue', OD: 'blue' }
 const NOTED: DayStatus[] = ['HD', 'A', 'L', 'UL', 'UH', 'WH', 'OD', 'H']
 
 /** The first and last month to look at. It starts at the month being paid. */

@@ -15,7 +15,7 @@ import { Avatar, Button, Card, Field, Form, Icon, PageHead, Pan, Pop, say, Tabs,
 export const STATUS: Record<DayStatus, string> = {
   P: 'Present', HD: 'Half-day', A: 'Absent', WH: 'Work from home', OD: 'On duty', L: 'Leave', UL: 'Unpaid leave', UH: 'Leave, half unpaid', WO: 'Weekly off', H: 'Holiday', Q: 'Not marked', X: 'Before joining or after leaving',
 }
-export const LETTER: Record<DayStatus, string> = { P: '', HD: '½', A: 'A', WH: 'W', OD: 'D', L: 'L', UL: 'U', UH: 'U', WO: '–', H: 'H', Q: '', X: '' }
+export const LETTER: Record<DayStatus, string> = { P: 'P', HD: '½', A: 'A', WH: 'W', OD: 'D', L: 'L', UL: 'U', UH: 'U', WO: '–', H: 'H', Q: '', X: '' }
 const EDITABLE: DayStatus[] = ['P', 'HD', 'A', 'WH', 'OD']
 const DAYS = monthDays(PERIOD.key)
 const VIEWS = [{ key: 'register', name: 'Register' }, { key: 'today', name: 'Check-in today' }, { key: 'summary', name: 'Summary' }]
@@ -239,14 +239,15 @@ function Sheet({ month }: { month: string }) {
         <table className="sheet">
           <thead>
             <tr>
-              <th className="who">Name</th>
+              <th className="who" rowSpan={2}>Employee</th>
               {shown.map((d, i) => {
                 const open = rows.filter((r) => r[from + i] === 'Q').length
-                const label = <>{weekday(d)[0]}<br />{dayOf(d)}</>
-                return <th key={d} className={isOff(d, branch) ? 'off' : ''}>{open && !locked && d < TODAY ? <DayHead date={d} open={open}>{label}</DayHead> : label}</th>
+                const label = <>{weekday(d).slice(0, 2)}<b>{dayOf(d)}</b></>
+                return <th key={d} rowSpan={2} className={isOff(d, branch) ? 'off' : ''}>{open && !locked && d < TODAY ? <DayHead date={d} open={open}>{label}</DayHead> : label}</th>
               })}
-              {TOTALS.map((t) => <th key={t.name} className="sum">{t.name}</th>)}
+              <th className="sum all" colSpan={TOTALS.length}>Whole month</th>
             </tr>
+            <tr>{TOTALS.map((t) => <th key={t.name} className="sum" title={t.key === 'P' ? 'Present, with on duty' : t.name}><span aria-hidden>{LETTER[t.key]}</span><span className="sr">{t.name}</span></th>)}</tr>
           </thead>
           <tbody>{people.map((p, i) => <SheetRow key={p.id} person={p} dates={shown} from={from} row={rows[i]!} marks={s.attendance[p.id]} locked={locked} />)}</tbody>
         </table>
@@ -271,21 +272,21 @@ type RowProps = { person: Person; /** The days on screen, which start at `from` 
 const SheetRow = memo(function SheetRow({ person, dates, from, row, marks, locked }: RowProps) {
   return (
     <tr>
-      <th className="who" scope="row"><span><Avatar name={person.name} size="s" />{person.name}</span></th>
+      <th className="who" scope="row"><span><Avatar name={person.name} /><span><b>{person.name}</b><small>{person.role}</small></span></span></th>
       {dates.map((date, i) => {
         const v = row[from + i]!, mark = marks?.[date]
         const fixed = mark?.changes ? 'fixed' : ''
         if (v === 'X') return <td key={date} />
         const open = !locked && date < TODAY && (EDITABLE.includes(v) || v === 'Q')
         return (
-          <td key={date}>
+          <td key={date} className={v === 'WO' || v === 'H' ? 'off' : ''}>
             {open ? <Day person={person} date={date} status={v} mark={mark} />
               : date > TODAY && v === 'Q' ? null
               : <span className={`cell ${v} ${fixed}`} role="img" aria-label={`${dayMonth(date)}, ${STATUS[v]}`}>{LETTER[v]}</span>}
           </td>
         )
       })}
-      {TOTALS.map((t) => <td key={t.name} className="sum">{t.count(row) || '–'}</td>)}
+      {TOTALS.map((t) => <td key={t.name} className="sum"><span className={`cell ${t.key}`}>{t.count(row)}</span></td>)}
     </tr>
   )
 }, (a, b) => a.person === b.person && a.marks === b.marks && a.locked === b.locked && a.row.length === b.row.length && a.dates[0] === b.dates[0] && a.row.every((v, i) => v === b.row[i]))

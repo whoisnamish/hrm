@@ -12,7 +12,7 @@ import { Waiting } from '@/screens/Join'
 import { Attendance } from '@/screens/month/Attendance'
 import { Leave } from '@/screens/Leave'
 import { Month, MonthTop } from '@/screens/month/Month'
-import { People, useWide } from '@/screens/People'
+import { People } from '@/screens/People'
 import { Person } from '@/screens/Person'
 import { Sales } from '@/screens/Sales'
 import { Setup } from '@/screens/Setup'
@@ -38,15 +38,13 @@ function Office() {
   // An address from the employee's side means nothing here.
   const route = (MY_PLACES as string[]).includes(asked.place) ? { ...asked, place: 'month' as const, part: '' } : asked
   const hr = useStore((s) => s.hr)
-  const wide = useWide()
-  // With room beside the list, a person opens there. Coming from pay to fix a bank account keeps its own page and way back.
-  const list = route.place === 'people' && (!route.part || (wide && !route.extra))
+  const list = route.place === 'people' && !route.part
   const leave = useStore((s) => waitingForHr(s).length)
   const joining = useStore((s) => joinersForHr(s).length)
   const selling = useStore((s) => s.company.departments.some(sells) || s.sales.length > 0)
   return (
     <Frame
-      place={route.place} id={route.place === 'people' && !list ? route.part : route.place} name={hr.name} note={hr.id || 'HR manager'} top={route.place === 'month' && <MonthTop />} fill={list || ['attendance', 'leave', 'setup'].includes(route.place)}
+      place={route.place} id={route.place === 'people' && !list ? route.part : route.place} name={hr.name} note={hr.id || 'HR manager'} top={route.place === 'month' && <MonthTop />} fill={['people', 'attendance', 'leave', 'setup'].includes(route.place)}
       nav={[
         { place: 'month', name: 'This month', icon: IndianRupee }, { place: 'attendance', name: 'Attendance', icon: CalendarCheck }, { place: 'people', name: 'People', icon: Users, badge: joining, badgeText: `${joining} waiting to join` },
         { place: 'leave', name: 'Leave', icon: Palmtree, badge: leave, badgeText: `${leave} waiting` }, ...(selling ? [{ place: 'sales' as const, name: 'Sales', icon: Target }] : []), { place: 'setup', name: 'Setup', icon: Settings },

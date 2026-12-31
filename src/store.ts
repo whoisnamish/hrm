@@ -19,7 +19,7 @@ interface OtherPayment { id: number; person: string; amount: number; why: string
 interface PlannedRule { rate: number; limit: number; from: string }
 
 /** The company's own numbers. They can wait, so a new company starts without them. */
-const NO_DETAILS = { address: '', pan: '', tan: '', pfCode: '', esiCode: '' }
+const NO_DETAILS = { address: '', pan: '', tan: '', pfCode: '', esiCode: '', /** A small square picture, as a data address. */ logo: '' }
 
 export interface Seller { id: string; name: string; role: string }
 

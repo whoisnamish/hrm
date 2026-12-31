@@ -50,10 +50,10 @@ async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: T[
   }
 }
 
-type Settings = Pick<State, 'branches' | 'structure' | 'rules' | 'plannedRules' | 'leaveTypes' | 'hours' | 'payDay'> & { departments: string[]; designations: string[]; address: string; period: string }
+type Settings = Pick<State, 'branches' | 'structure' | 'rules' | 'plannedRules' | 'leaveTypes' | 'hours' | 'payDay'> & { departments: string[]; designations: string[]; address: string; logo?: string; period: string }
 const settingsOf = (s: State, period = PERIOD.key): Settings => ({
   branches: s.branches, structure: s.structure, rules: s.rules, plannedRules: s.plannedRules, leaveTypes: s.leaveTypes, hours: s.hours, payDay: s.payDay,
-  departments: s.company.departments, designations: s.company.designations, address: s.company.address, period,
+  departments: s.company.departments, designations: s.company.designations, address: s.company.address, logo: s.company.logo, period,
 })
 const privateOf = ({ company: { pan, tan, pfCode, esiCode }, otherPayments }: State) => ({ pan, tan, pfCode, esiCode, otherPayments })
 const monthOf = (s: State) => ({ extras: s.extras, extrasChecked: s.extrasChecked, files: s.files, held: s.held, sheet: s.sheet, unlockReason: s.unlockReason })
@@ -113,12 +113,12 @@ async function fetchAll(user: User): Promise<Loaded | null> {
   for (const x of targets) (goals[x.month] ??= {})[x.person_id] = x.amount
   const nameOf = (id: string) => people.find((p) => p.id === id)?.data.name ?? ''
   const roleOf = (m: MemberRow) => people.find((p) => p.id === m.person_id)?.data.role ?? 'HR manager'
-  const { period: _, departments, designations, address, ...rest } = c.settings
+  const { period: _, departments, designations, address, logo = '', ...rest } = c.settings
   const { otherPayments = [], ...numbers } = secret?.data ?? {}
   return { stage: 'in', state: {
     ...s, ...rest, ...month?.data, past, otherPayments,
     signedIn: true, viewer: hr ? 'hr' : 'employee', me: me.person_id ?? '', hr: hr ? { id: me.person_id ?? '', name: me.name, mobile: '' } : { id: '', name: 'HR', mobile: '' },
-    company: { ...s.company, ...numbers, name: c.name, departments, designations, address },
+    company: { ...s.company, ...numbers, name: c.name, departments, designations, address, logo },
     people: people.map((p) => ({ ...p.data, id: p.id })), attendance, locked: locked ?? null,
     attendanceLocked: month?.attendance_locked ?? false,
     requests: requests.map((r) => ({ ...r.data, id: r.id, person: r.person_id, state: r.state }) as LeaveRequest).reverse(),

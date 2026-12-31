@@ -1,6 +1,9 @@
 /** A very small PDF writer: one page per payslip, text and lines only, with fonts every PDF reader has. */
-type Item = { text: string; x: number; y: number; size?: number; bold?: boolean; right?: boolean } | { rule: number }
+type Item = { text: string; x: number; y: number; size?: number; bold?: boolean; right?: boolean } | { rule: number } | { /** A square JPEG, as a data address. */ image: string; x: number; y: number; side: number }
 export type Page = Item[]
+
+/** The width and height of a logo, in dots. */
+export const LOGO = 160
 
 // Widths of Helvetica, in thousandths of the size, for right-aligned amounts.
 const width = (s: string, size: number) =>
@@ -11,16 +14,27 @@ const safe = (s: string) =>
 export function makePdf(pages: Page[]): string {
   const objects: string[] = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>']
   const kids: number[] = []
+  const images = new Map<string, number>()
+  // Written as hex, so the file stays plain text.
+  const place = (url: string) => {
+    if (!images.has(url)) {
+      const hex = [...atob(url.slice(url.indexOf(',') + 1))].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('') + '>'
+      objects.push(`<< /Type /XObject /Subtype /Image /Width ${LOGO} /Height ${LOGO} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${hex.length} >>\nstream\n${hex}\nendstream`)
+      images.set(url, objects.length)
+    }
+    return images.get(url)!
+  }
   for (const page of pages) {
     const body = page.map((i) => {
       if ('rule' in i) return `0.85 G 0.5 w 56 ${i.rule} m 539 ${i.rule} l S`
+      if ('image' in i) return `q ${i.side} 0 0 ${i.side} ${i.x} ${i.y} cm /I${place(i.image)} Do Q`
       const size = i.size ?? 11
       const t = safe(i.text)
       const x = i.right ? i.x - width(t, size) : i.x
       return `BT /${i.bold ? 'F2' : 'F1'} ${size} Tf ${x.toFixed(1)} ${i.y} Td (${t}) Tj ET`
     }).join('\n')
     objects.push(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`)
-    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${objects.length} 0 R >>`)
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${images.size ? ` /XObject << ${[...images.values()].map((n) => `/I${n} ${n} 0 R`).join(' ')} >>` : ''} >> /Contents ${objects.length} 0 R >>`)
     kids.push(objects.length)
   }
   objects[1] = `<< /Type /Pages /Count ${kids.length} /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] >>`
