@@ -1,6 +1,6 @@
 /** A made-up company. No real person, number or bank account appears here. */
 import { REAL, REAL_PERIOD, REAL_TODAY } from '@/clock'
-import { isOff, addDays, monthDays, monthName, MONTHS, shiftMonth } from '@/lib/dates'
+import { isOff, addDays, addMonths, monthDays, monthName, MONTHS, shiftMonth } from '@/lib/dates'
 import type { Branch, DayStatus, Extra, HistoryEntry, Joiner, LeaveRequest, LeaveType, Mark, PayRules, Person, SalaryStructure, Sale, Doc } from '@/types'
 
 /** The month being paid, and today. The sample is set on one fixed day. */
@@ -72,6 +72,15 @@ const COURSES: [string, string, string][] = [
 ]
 const EMPLOYERS = ['Bluebird Traders', 'Orchid Services', 'Maple Engineering', 'Sunrise Retail']
 
+/** Who reports to whom, by first name. Suresh has nobody yet. */
+const TEAMS: Record<string, string[]> = {
+  Anita: ['Vikram', 'Ravi', 'Pooja', 'Arjun', 'Lakshmi', 'Manoj'], Vikram: ['Priya'], Ravi: ['Harish', 'Imran', 'Rahul', 'Rohan'], Pooja: ['Farah', 'Jyoti'], Arjun: ['Neha'],
+  Deepak: ['Aditya', 'Karan', 'Sana', 'Tanvi'], Aarti: ['Bhavna', 'Kavita'],
+}
+export const seedManager = (name: string) => { const m = Object.keys(TEAMS).find((k) => TEAMS[k]!.includes(name.split(' ')[0]!)); return m && idOf(m) }
+/** Six months after joining, for everyone whose six months are over. */
+export const seedConfirmed = (since: string) => { const day = addMonths(since, 6); return day <= TODAY ? day : undefined }
+
 export const seedPeople = (): Person[] =>
   PEOPLE.map(([name, role, department, pay, since], i) => {
     const n = i + 1
@@ -94,6 +103,9 @@ export const seedPeople = (): Person[] =>
       education: [{ id: n, level, course, place, year: String(born + (level === 'School' ? 18 : level === 'College' ? 21 : 23)) }],
       work: n % 3 ? [{ id: n, company: EMPLOYERS[n % EMPLOYERS.length]!, role, from: `${joined - 2}-04-01`, to: `${joined - 1}-03-31` }] : [],
     }
+    p.reportsTo = seedManager(name)
+    p.confirmed = seedConfirmed(since)
+    if (name === 'Bhavna Patil') delete p.confirmed
     if (name === 'Vikram Singh') p.raise = { to: 48000, fromDay: 16 }
     if (name === 'Farah Khan') p.lastDay = '2027-01-04'
     if (name === 'Sana Shaikh') Object.assign(p.details, { account: '', ifsc: '' })

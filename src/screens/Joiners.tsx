@@ -9,6 +9,7 @@ import { approveJoiner, joinProblem, newCode, removeJoiner, sendBack, useStore }
 import { TODAY } from '@/data/seed'
 import type { Joiner } from '@/types'
 import { DateField } from '@/ui/calendar'
+import { BossSelect } from './Job'
 import { Button, Drawer, Field, Form, Icon, Pair, Pop, say, Select, Tag, useMistake } from '@/ui/kit'
 
 /** The code new people type to join. It lives with the other ways to add people. */
@@ -65,7 +66,7 @@ function Review({ joiner: j }: { joiner: Joiner }) {
 
 function ReviewForm({ joiner: j, close }: { joiner: Joiner; close: () => void }) {
   const s = useStore()
-  const [f, set] = useState({ department: j.department, role: j.role, branch: s.branches[0]!.name, since: j.since, pay: '' })
+  const [f, set] = useState({ department: j.department, role: j.role, branch: s.branches[0]!.name, since: j.since, pay: '', reportsTo: '' })
   const m = useMistake()
   const d = j.details
   const put = (k: keyof typeof f) => (v: string) => set({ ...f, [k]: v })
@@ -98,6 +99,7 @@ function ReviewForm({ joiner: j, close }: { joiner: Joiner; close: () => void })
           <Select label="Designation" name="role" value={f.role} onChange={put('role')} options={list(s.company.designations)} />
         </div>
         {s.branches.length > 1 && <Select label="Branch" name="branch" value={f.branch} onChange={put('branch')} options={list(s.branches.map((b) => b.name))} />}
+        <BossSelect value={f.reportsTo} onChange={put('reportsTo')} />
         <div className="two">
           <Field label="Monthly pay" name="pay" value={f.pay} onChange={put('pay')} check={(v) => checkPay(parseMoney(v))} inputMode="decimal" placeholder="24,000" mistake={m.mistake} />
           <DateField label="Joining date" name="since" value={f.since} onChange={put('since')} years={[1980, Number(TODAY.slice(0, 4)) + 1]} />

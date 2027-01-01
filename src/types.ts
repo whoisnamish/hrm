@@ -78,6 +78,12 @@ export interface Person {
   paidBefore?: boolean
   lastDay?: string
   branch: string
+  /** Employee ID of the person they report to. Empty until HR chooses, and for whoever runs the company. */
+  reportsTo?: string
+  /** The day their job was confirmed. It can be a day still to come. */
+  confirmed?: string
+  /** Set when HR made the probation longer than the company's usual one. */
+  probationTo?: string
   appraisalDue?: boolean
   details: Details
   education: Education[]
