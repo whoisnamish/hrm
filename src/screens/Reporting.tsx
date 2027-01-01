@@ -5,8 +5,10 @@ import { count } from '@/lib/format'
 import { go, swap, useRoute } from '@/router'
 import { chart, joinsLater, managerOf, placed, setLine, teamOf, useStore, type Branching } from '@/store'
 import type { Person } from '@/types'
-import { Avatar, Button, Card, CardHead, Drawer, Form, Icon, PageHead, say, Select, Tag, useMistake } from '@/ui/kit'
+import { Avatar, Button, Card, CardHead, Drawer, Form, Icon, PageHead, say, Select, Tabs, Tag, useMistake } from '@/ui/kit'
 import { PeopleTabs } from './People'
+import { ReportingFocus } from './ReportingFocus'
+import { ReportingTree } from './ReportingTree'
 
 const size = (b: Branching): number => b.team.reduce((n, t) => n + 1 + size(t), 0)
 
@@ -15,6 +17,7 @@ export function Reporting() {
   const s = useStore()
   const asked = useRoute((r) => (r.route.part === 'reporting' ? r.route.extra : ''))
   const [open, setOpen] = useState(asked)
+  const [look, setLook] = useState('1')
   const { tops, loose } = chart(s)
   tops.sort((a, b) => size(b) - size(a))
   const person = s.people.find((p) => p.id === open)
@@ -23,15 +26,18 @@ export function Reporting() {
     <div className="stack">
       <PageHead title="People" text="" />
       <PeopleTabs at="reporting" />
+      <div className="lookpick"><b>Compare layouts</b><Tabs label="Layout" value={look} onChange={setLook} items={[{ key: '1', name: '1. Full tree' }, { key: '2', name: '2. By person' }, { key: '0', name: 'Backup' }]} /></div>
       {!placed(s).length && <p className="empty">Nobody here yet. Add people first, then choose who they report to.</p>}
       {loose.length > 0 && (
-        <Card>
+        <Card className={look === '0' ? '' : 'slimloose'}>
           <CardHead icon={UserRoundSearch} title="Not in the chart yet"><span className="right soft small">{count(loose.length, 'person', 'people')}</span></CardHead>
           <p className="soft loosenote">{tops.length ? 'Choose someone to set who they report to.' : 'Start with whoever leads a team. Choose them, then tick the people who report to them.'}</p>
           <div className="loose">{loose.map((p) => <Who key={p.id} person={p} onOpen={setOpen} />)}</div>
         </Card>
       )}
-      {tops.length > 0 && (
+      {look === '1' && tops.length > 0 && <ReportingTree onOpen={setOpen} />}
+      {look === '2' && <ReportingFocus onOpen={setOpen} />}
+      {look === '0' && tops.length > 0 && (
         <div className="charts">
           {tops.map((b) => (
             <Card key={b.person.id} className="branching">
