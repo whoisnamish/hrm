@@ -4,7 +4,7 @@ import { PERIOD, TODAY } from '@/data/seed'
 import { dayMonth, fullDate, lengthText, monthDays, monthsBetween, MONTHS, parse } from '@/lib/dates'
 import { count, days as daysText, rupees } from '@/lib/format'
 import { AWAY, DAYNAMES, staff, type Insight } from '@/insights'
-import { attendanceRate, balance, currentPay, earlierMonths, explain, joinsLater, leaveName, onPayroll, row, salary, total, type State } from '@/store'
+import { balance, currentPay, earlierMonths, explain, joinsLater, leaveName, onPayroll, row, salary, total, type State } from '@/store'
 import type { DayStatus, Person } from '@/types'
 
 export interface Fact { name: string; value: string; note?: string }
@@ -25,7 +25,7 @@ export interface Detail {
   facts: Fact[]
   /** days is who came in, day by day. */
   chart?: 'days' | { title: string; points: TrendPoint[] }
-  bars?: { title: string; list: { name: string; note?: string; value: number; shown: string }[] }
+  bars?: { title: string; list: { name: string; value: number; shown: string }[] }
   tables: Table[]
   /** The rule, in words, so anyone can check it. */
   how: string
@@ -117,7 +117,6 @@ const DETAILS: Record<string, (s: State, of: string) => Detail | undefined> = {
     const away = (p: Person) => { const x = sheets.find((m) => m.p.id === p.id); return x ? x.leave + x.absent : 0 }
     return {
       facts: [
-        { name: 'Departments with one person', value: String(one.length), note: `of ${teams.length}` },
         { name: `Days away in ${PERIOD.name}`, value: String(sum(one, away)), note: 'With nobody else in the department' },
       ],
       bars: { title: 'People in each department', list: teams.map((t) => ({ name: t.name, value: t.people.length, shown: String(t.people.length) })).sort((a, b) => a.value - b.value) },
@@ -190,9 +189,8 @@ const DETAILS: Record<string, (s: State, of: string) => Detail | undefined> = {
         { name: 'People', value: String(big.people.length), note: `${percent(big.people.length, paid.length)} of ${paid.length}` },
         { name: 'For each person', value: rupees(big.net / big.people.length), note: `${rupees(now / paid.length)} across the company` },
       ],
-      bars: { title: 'Pay by department', list: teams.map((t) => ({ name: t.name, note: String(t.people.length), value: t.net, shown: rupees(t.net) })) },
       tables: [
-        { title: 'Departments side by side', heads: [words('Department'), num('People'), num('% of people'), num('Per person'), num('% of pay')], lines: teams.map((t) => ({ name: t.name, cells: [String(t.people.length), percent(t.people.length, paid.length), rupees(t.net / t.people.length), percent(t.net, now)] })) },
+        { title: 'Departments side by side', heads: [words('Department'), num('People'), num('Per person'), num('% of pay'), num('Pay')], lines: teams.map((t) => ({ name: t.name, cells: [String(t.people.length), rupees(t.net / t.people.length), percent(t.net, now), rupees(t.net)] })) },
         { title: `Everyone in ${big.name}`, heads: [words('Name'), words('Designation'), num('% of this'), num('Pay')], lines: inside.map(({ p, net }) => ({ name: p.name, person: p.id, cells: [p.role, percent(net, big.net), rupees(net)] })), foot: ['', '', rupees(big.net)] },
       ],
       how: `Pay after deductions for ${PERIOD.name}, added up by department.`,
@@ -242,13 +240,12 @@ const DETAILS: Record<string, (s: State, of: string) => Detail | undefined> = {
   },
 
   attendance: (s) => {
-    const sheets = months(s), { all, rate } = attendanceRate(s)
+    const sheets = months(s)
     const rateOf = (l: typeof sheets) => `${((sum(l, (x) => x.worked) / (sum(l, (x) => x.marked) || 1)) * 100).toFixed(1)}%`
     const teams = departments(s, sheets.map((x) => x.p)).map((t) => { const l = sheets.filter((x) => x.p.department === t.name); return { name: t.name, l } }).sort((a, b) => parseFloat(rateOf(a.l)) - parseFloat(rateOf(b.l)))
     const missed = sheets.filter((x) => x.worked < x.marked).sort((a, b) => b.marked - b.worked - (a.marked - a.worked))
     return {
       facts: [
-        { name: 'Attendance', value: `${rate}%`, note: `of ${all.length} marked days` },
         { name: 'On leave', value: String(sum(sheets, (x) => x.leave)), note: 'days' },
         { name: 'Half-days', value: String(sum(sheets, (x) => x.half)), note: 'Each counts as half worked' },
         { name: 'Absent', value: String(sum(sheets, (x) => x.absent)), note: 'days' },

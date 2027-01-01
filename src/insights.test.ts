@@ -33,7 +33,7 @@ it('opens the numbers behind every insight', () => {
   for (const i of found) {
     const d = detail(now(), i)
     expect(d, i.key).toBeDefined()
-    expect(d!.facts.length, i.key).toBeGreaterThan(1)
+    expect(d!.facts.length, i.key).toBeGreaterThan(0)
     for (const t of d!.tables) {
       expect(t.lines.length, `${i.key}: ${t.title}`).toBeGreaterThan(0)
       for (const l of [...t.lines.map((x) => x.cells), ...(t.foot ? [t.foot] : [])]) expect(l, t.title).toHaveLength(t.heads.length - 1)

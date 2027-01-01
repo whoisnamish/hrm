@@ -1,11 +1,12 @@
-import { ArrowLeft, ArrowRight, Calculator, ChartBar, ChevronRight, Eye, Lightbulb, MessageCircle, Sparkles, Table2, ThumbsUp, TrendingUp, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChartBar, ChevronRight, Eye, Lightbulb, MessageCircle, Sparkles, Table2, ThumbsUp, TrendingUp, type LucideIcon } from 'lucide-react'
+import { useState } from 'react'
 import { Trend } from '@/charts/charts'
 import { PERIOD } from '@/data/seed'
 import { detail, type Table } from '@/insight-detail'
 import { insights, type Insight, type InsightKind } from '@/insights'
 import { go } from '@/router'
 import { useStore } from '@/store'
-import { Button, Card, CardHead, Chip, Icon, PageHead } from '@/ui/kit'
+import { Button, Card, CardHead, Icon, PageHead } from '@/ui/kit'
 import { ByDay } from './Attendance'
 
 const GROUPS: { kind: InsightKind; name: string; icon: LucideIcon }[] = [
@@ -17,7 +18,7 @@ const open = (key: string) => go('month', 'insights', key, 1)
 
 const Line = ({ i }: { i: Insight }) => (
   <button className="row insight" onClick={() => open(i.key)}>
-    <span className="grow"><b>{i.title}</b><p>{i.why}</p>{i.next && <p className="try"><Icon of={Lightbulb} />{i.next}</p>}</span><Icon of={ChevronRight} />
+    <span className="grow"><b>{i.title}</b><p>{i.why}</p></span><Icon of={ChevronRight} />
   </button>
 )
 
@@ -53,25 +54,29 @@ export function InsightPage({ id }: { id: string }) {
     <div className="stack finding">
       {back}
       <PageHead title={i.title} text={i.why}><Button kind="main" icon={ArrowRight} onClick={() => go(i.to[0], i.to[1])}>{d.open}</Button></PageHead>
-      {i.next && <Card className="notice"><Chip icon={Lightbulb} tone="amber" /><p className="grow">{i.next}</p></Card>}
-      <div className="facts">
-        {d.facts.map((f) => <Card key={f.name} className="pad"><p className="soft">{f.name}</p><p className="key">{f.value}</p>{f.note && <p className="soft small">{f.note}</p>}</Card>)}
-      </div>
+      <Card>
+        <div className="facts">{d.facts.map((f) => <div key={f.name}><p className="soft small">{f.name}</p><p className="key">{f.value}</p>{f.note && <p className="soft small">{f.note}</p>}</div>)}</div>
+        {i.next && <p className="try"><Icon of={Lightbulb} />{i.next}</p>}
+      </Card>
       {d.chart === 'days' ? <ByDay /> : d.chart && <Card><CardHead icon={TrendingUp} title={d.chart.title} /><div style={{ padding: '8px 24px 20px' }}><Trend points={d.chart.points} /></div></Card>}
       {d.bars && (
         <Card style={{ paddingBottom: 16 }}>
           <CardHead icon={ChartBar} title={d.bars.title} />
-          {d.bars.list.map((b) => <div className="share" key={b.name}><span>{b.name}{b.note && <span className="soft small num"> {b.note}</span>}</span><span className="meter" aria-hidden><i style={{ width: `${(b.value / most) * 100}%` }} /></span><b className="num">{b.shown}</b></div>)}
+          {d.bars.list.map((b) => <div className="share" key={b.name}><span>{b.name}</span><span className="meter" aria-hidden><i style={{ width: `${(b.value / most) * 100}%` }} /></span><b className="num">{b.shown}</b></div>)}
         </Card>
       )}
       <div className={`tables ${d.tables.length > 1 ? 'pair' : ''}`}>{d.tables.map((t) => <Numbers key={t.title} table={t} />)}</div>
-      <Card className="notice"><Chip icon={Calculator} /><p className="grow soft"><b>How this is worked out.</b> {d.how}</p></Card>
+      <p className="soft small how">How this is worked out: {d.how}</p>
     </div>
   )
 }
 
-/** Names with a page of their own open it. */
+const FEW = 6
+/** Long lists start short. Names with a page of their own open it. */
 function Numbers({ table: { title, heads, lines, foot } }: { table: Table }) {
+  const [all, setAll] = useState(false)
+  // One or two hidden lines would not be worth a button.
+  const long = lines.length > FEW + 2
   const look = (n: number) => (heads[n]!.words ? `text ${heads[n]!.name === 'Why' ? 'long' : ''}` : '')
   return (
     <Card>
@@ -80,7 +85,7 @@ function Numbers({ table: { title, heads, lines, foot } }: { table: Table }) {
         <table className="bal money">
           <thead><tr>{heads.map((h, n) => <th key={h.name} className={look(n)}>{h.name}</th>)}</tr></thead>
           <tbody>
-            {lines.map((l) => (
+            {(long && !all ? lines.slice(0, FEW) : lines).map((l) => (
               <tr key={l.person ?? l.name}>
                 <th scope="row">{l.person ? <button className="link" onClick={() => go('people', l.person)}>{l.name}</button> : l.name}</th>
                 {l.cells.map((c, n) => <td key={heads[n + 1]!.name} className={look(n + 1)}>{c}</td>)}
@@ -90,6 +95,7 @@ function Numbers({ table: { title, heads, lines, foot } }: { table: Table }) {
           {foot && <tfoot><tr><th scope="row">Together</th>{foot.map((c, n) => <td key={heads[n + 1]!.name}>{c}</td>)}</tr></tfoot>}
         </table>
       </div>
+      {long && <div className="showall"><Button aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${lines.length}`}</Button></div>}
     </Card>
   )
 }
