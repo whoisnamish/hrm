@@ -17,9 +17,9 @@ Then open the address it prints and sign in, or choose "Look around with made-up
 
 ## What it does
 
-- **This month:** what needs doing, what is coming up and what pay costs, then the steps of payroll. Insights points out patterns in attendance, pay, leave and people, worked out by plain rules in `src/insights.ts`. Each one opens the numbers behind it, from `src/insight-detail.ts`.
+- **Overview:** what needs doing, what is coming up and what pay costs. Insights points out patterns in attendance, pay, leave and people, worked out by plain rules in `src/insights.ts`. Each one opens the numbers behind it, from `src/insight-detail.ts`.
 - **Attendance:** a register filled in by hand, half a month at a time, one square for each person and day. Arriving after the working hours start shows as late. Correcting an older day needs a reason. Payroll can be looked at any time, and locked once the month's attendance is locked.
-- **Payroll:** each salary split into basic, HRA and special allowance, with deductions. Payslips, a bank file and a PF and ESI file.
+- **Payroll:** each salary split into basic, HRA and special allowance, with deductions. Three steps: Extras, Check and Pay. Every salary has a draft payslip from the first day, and a final one with a bank file and a PF and ESI file once payroll is locked. Someone who leaves gets final pay with its own payslip.
 - **People:** counts of what needs attention above a table of everyone, each opening a full record, and checks for wrong or repeated mobile, PAN, Aadhaar and UAN numbers. Education, previous work, joining and leaving. Each record shows how long someone has been there, whether their job is confirmed, and who they report to.
 - **Reporting:** a chart of who reports to whom, under People. HR changes it there, and every change is kept in the history.
 - **Leave:** requests, balances and a report.
@@ -31,7 +31,7 @@ Then open the address it prints and sign in, or choose "Look around with made-up
 - **Export:** people, attendance and salaries as CSV files.
 - **Create a company:** on the sign-in page. Whoever creates it is its HR manager, and can give others HR access in Setup.
 - **Logins:** HR signs in with an email, everyone else with their mobile. Adding a person shows a first password once, and they choose their own when they sign in. Changes by others appear within half a minute.
-- **Months:** once payroll is locked and its files are downloaded, HR opens the next month. Raises, advances and new rates carry over.
+- **Months:** once payroll is locked and its files are downloaded, HR opens the next month. Raises, advances, income tax and new rates carry over. Late leave and raises dated back become arrears or a deduction, and a salary still on hold stays payable.
 
 The sample stays on December 2026. Uploading people from Excel only works there, with a made-up file.
 
@@ -62,7 +62,7 @@ The sample stays on December 2026. Uploading people from Excel only works there,
 
 ## Before real use
 
-- An accountant has to confirm the PF, ESI, professional tax and TDS rules. The rates here are samples.
+- An accountant has to confirm the PF, ESI, professional tax and TDS rules. The rates here are samples. Also ask how to treat PF and ESI on arrears and incentives, and unused leave when someone leaves.
 - Nobody can reset a forgotten password by email yet. HR resets it on the person's page, so give a second person HR access.
 - Emails and mobiles aren't checked with a message, so HR should compare a joiner's details with their documents before approving.
 - Balances don't start again by themselves in a new year. HR sets them under Leave.

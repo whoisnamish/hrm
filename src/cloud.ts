@@ -343,6 +343,7 @@ export const startNextMonth = () => attempt(async () => {
   const n = nextMonth(s)
   await ok(db.from('months').upsert({ company_id: company, month: n.month, data: { extras: n.extras, extrasChecked: false, files: {}, held: [], sheet: null, unlockReason: '' } }))
   await ok(db.from('people').upsert(n.people.map((p) => ({ company_id: company, id: p.id, data: p }))))
+  await ok(db.from('company_private').update({ data: privateOf({ ...s, otherPayments: n.otherPayments }) }).eq('company_id', company))
   await ok(db.from('companies').update({ settings: { ...settingsOf(s, n.month), rules: n.rules, plannedRules: n.plannedRules } }).eq('id', company))
   if (!openPeriod(n.month)) throw new Told('This browser blocks saving, so the next month can’t open here.')
 })

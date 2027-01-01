@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from 'vitest'
 import { DECEMBER_REQUEST, PERIOD, TODAY } from '@/data/seed'
-import { attendanceRows, peopleRows, salaryRows } from '@/lib/files'
+import { attendanceRows, peopleRows, salaryRows, slipFacts } from '@/lib/files'
 import { addMonths, monthDays } from '@/lib/dates'
 import * as store from './store'
 
@@ -151,7 +151,7 @@ it('exports full rows, with ID and bank numbers cut to the last four digits', ()
   const s = now()
   const text = JSON.stringify(peopleRows(s, s.people))
   for (const p of s.people) for (const k of ['pan', 'aadhaar', 'account'] as const) if (p.details[k]) expect(text).not.toContain(p.details[k])
-  for (const rows of [peopleRows(s, s.people), attendanceRows(s, s.people, DAYS), salaryRows(s)]) expect(new Set(rows.map((r) => r.length)).size).toBe(1)
+  for (const rows of [peopleRows(s, s.people), attendanceRows(s, s.people, DAYS), salaryRows(s.people.map((p) => [p, store.salary(s, p)]))]) expect(new Set(rows.map((r) => r.length)).size).toBe(1)
 })
 
 it('keeps a rule with a later start date for later', () => {
@@ -246,7 +246,9 @@ it('carries raises, advances and planned rates into the next month', () => {
   expect(vikram.pay).toBe(48000)
   expect(vikram.raise).toBeUndefined()
   expect(n.rules.professionalTax).toBe(150)
-  expect(n.extras.every((e) => e.type === 'Advance recovery' && e.amount <= e.owed!)).toBe(true)
+  expect(n.extras.every((e) => e.type !== 'Advance recovery' || e.amount <= e.owed!)).toBe(true)
+  // Income tax repeats, as Extras says.
+  expect(n.extras.filter((e) => e.type === 'TDS').map((e) => e.amount)).toEqual([4200, 2600])
   // Opening the month twice changes nothing more.
   expect(store.nextMonth({ ...now(), people: n.people }).people.find((p) => p.name === 'Vikram Singh')!.pay).toBe(48000)
 })
@@ -283,6 +285,72 @@ it('gives an older saved sample its sales, and an older test company none', () =
   const { sales: _s, targets: _t, documents: _d, ...old } = now()
   expect(store.migrate(old, 4).sales.length).toBeGreaterThan(0)
   expect(store.migrate({ ...old, sample: false }, 4)).toMatchObject({ sales: [], targets: {}, documents: [] })
+})
+
+const lockAll = () => { settle(); store.lockAttendance(); store.lockPayroll() }
+const extra = (name: string, type: string) => store.nextMonth(now()).extras.find((e) => e.person === person(name).id && e.type === type)?.amount
+
+it('pays a raise dated back into a locked month as arrears', () => {
+  lockAll()
+  expect(extra('Neha', 'Arrears')).toBeUndefined()
+  // 16 of 31 days at 3,100 more
+  store.recordChange(person('Neha').id, { kind: 'raise', pay: 37100 }, '2026-12-16', 'Test')
+  expect(extra('Neha', 'Arrears')).toBe(1600)
+  // A rule that changed since then is not a difference in pay.
+  store.update((s) => { s.rules.freeHalfDays = 0 })
+  expect(extra('Ravi', 'Arrears')).toBeUndefined()
+  expect(extra('Ravi', 'Overpaid earlier')).toBeUndefined()
+})
+
+it('starts a raise on its own day when it is written down before the next month opens', () => {
+  lockAll()
+  store.recordChange(person('Neha').id, { kind: 'raise', pay: 40000 }, '2027-01-01', 'Test')
+  expect(store.nextMonth(now()).people.find((p) => p.name === 'Neha Gupta')!.pay).toBe(40000)
+  store.update((s) => { s.people.find((p) => p.name === 'Neha Gupta')!.payFrom = '2027-01-05' })
+  expect(store.nextMonth(now()).people.find((p) => p.name === 'Neha Gupta')).toMatchObject({ pay: 34000, raise: { to: 40000, fromDay: 5 } })
+  expect(extra('Neha', 'Arrears')).toBeUndefined()
+})
+
+it('moves late leave into the next month’s pay, both ways', () => {
+  lockAll()
+  store.requestLeave({ person: person('Neha').id, type: 'UL', from: '2026-12-14', to: '2026-12-14', reason: 'Test' }, true)
+  expect(extra('Neha', 'Overpaid earlier')).toBe(Math.round(34000 / 31))
+  store.requestLeave({ person: person('Kavita').id, type: 'CL', from: '2026-12-10', to: '2026-12-10', reason: 'Test' }, true)
+  expect(extra('Kavita', 'Arrears')).toBe(Math.round(27000 / 31))
+})
+
+it('gives a leaver normal deductions and never pays them twice', () => {
+  lockAll()
+  const farah = person('Farah')
+  const { slip } = store.finalPay(now(), farah)
+  expect(slip).toMatchObject({ daysInMonth: 31, paidDays: 4, earned: 3097, pf: 186, professionalTax: 200 })
+  store.addPayment({ person: farah.id, amount: slip.net, why: 'Final pay', final: true, month: '2026-12', slip })
+  store.update((s) => { s.locked = null })
+  expect(store.salary(now(), farah)).toEqual(slip)
+  expect(store.toPay(now())).not.toContain(farah)
+  expect(store.isHeld(now(), farah)).toBe(false)
+})
+
+it('keeps a salary on hold payable after the month closes, and only once', () => {
+  lockAll()
+  const first = store.nextMonth(now()).otherPayments
+  expect(first).toMatchObject([{ person: person('Sana').id, why: 'December 2026 salary, was on hold' }])
+  expect(store.nextMonth({ ...now(), otherPayments: first }).otherPayments).toHaveLength(1)
+})
+
+it('doesn’t lock payroll while someone’s pay is below zero', () => {
+  settle()
+  store.lockAttendance()
+  store.saveExtra({ person: person('Ravi').id, type: 'TDS', amount: 90000 })
+  store.lockPayroll()
+  expect(now().locked).toBeNull()
+})
+
+it('keeps a locked payslip as it was when the person changes job', () => {
+  lockAll()
+  const neha = person('Neha')
+  store.recordChange(neha.id, { kind: 'promotion', role: 'Design lead' }, TODAY, 'Test')
+  expect(Object.fromEntries(slipFacts(person('Neha'), now().locked![neha.id]!, 'December 2026'))).toMatchObject({ Designation: 'Designer', 'Pay period': '1 to 31 December 2026', PAN: expect.stringMatching(/^XXXX .{4}$/) })
 })
 
 it('puts everyone in the chart once, and won’t let two people be above each other', () => {

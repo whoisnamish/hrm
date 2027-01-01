@@ -1,10 +1,10 @@
 import { PERIOD, TODAY } from '@/data/seed'
-import { isHeld, managerOf, onPayroll, row, salary, standing, type Standing, type State } from '@/store'
+import { managerOf, onPayroll, row, salary, standing, toPay, whoOf, type Standing, type State } from '@/store'
 import type { DayStatus, PayResult, Person } from '@/types'
 import { NO_UAN } from './checks'
-import { dayOf, lengthText, monthsBetween } from './dates'
-import { groups, mobileText, normalise, rupees } from './format'
-import { makePdf, type Page } from './pdf'
+import { dayOf, fullDate, lengthText, MONTHS, monthsBetween } from './dates'
+import { groups, inWords, mobileText, normalise, rupees } from './format'
+import { makePdf, wrap, type Page } from './pdf'
 
 /** Embedded previews block downloads. Say so, instead of claiming a file was saved. */
 const framed = typeof window !== 'undefined' && window.self !== window.top
@@ -62,14 +62,16 @@ export const attendanceRows = (s: State, list: Person[], dates: string[]) => [
 export const PAY_COLUMNS: { name: string; of: (m: PayResult) => number; money?: false }[] = [
   { name: 'Paid days', of: (m) => m.paidDays, money: false },
   { name: 'Basic', of: (m) => m.basic }, { name: 'HRA', of: (m) => m.hra }, { name: 'Special allowance', of: (m) => m.special },
-  { name: 'Incentive', of: (m) => m.incentive }, { name: 'Arrears', of: (m) => m.arrears }, { name: 'Reimbursement', of: (m) => m.reimbursement },
-  { name: 'Total earned', of: (m) => m.wages + m.reimbursement },
-  { name: 'PF', of: (m) => m.pf }, { name: 'ESI', of: (m) => m.esi }, { name: 'Professional tax', of: (m) => m.professionalTax }, { name: 'TDS', of: (m) => m.tds }, { name: 'Advance recovery', of: (m) => m.recovery },
-  { name: 'Total taken off', of: (m) => m.deductions }, { name: 'Net pay', of: (m) => m.net },
+  { name: 'Incentive', of: (m) => m.incentive }, { name: 'Arrears', of: (m) => m.arrears },
+  { name: 'Gross pay', of: (m) => m.wages },
+  { name: 'PF', of: (m) => m.pf }, { name: 'ESI', of: (m) => m.esi }, { name: 'Professional tax', of: (m) => m.professionalTax }, { name: 'TDS', of: (m) => m.tds }, { name: 'Advance recovery', of: (m) => m.recovery }, { name: 'Overpaid earlier', of: (m) => m.overpaid ?? 0 },
+  { name: 'Total deductions', of: (m) => m.deductions }, { name: 'Reimbursement', of: (m) => m.reimbursement }, { name: 'Net pay', of: (m) => m.net },
 ]
-export const salaryRows = (s: State) => [
+type Paid = [Person, PayResult][]
+const everyone = (s: State): Paid => onPayroll(s).map((p) => [p, salary(s, p)])
+export const salaryRows = (list: Paid) => [
   ['Employee ID', 'Name', 'Department', ...PAY_COLUMNS.map((c) => c.name)],
-  ...onPayroll(s).map((p) => { const m = salary(s, p); return [p.id, p.name, p.department, ...PAY_COLUMNS.map((c) => c.of(m))] }),
+  ...list.map(([p, m]) => [p.id, p.name, (m.who ?? p).department, ...PAY_COLUMNS.map((c) => c.of(m))]),
 ]
 
 const digits = (s: string) => s.replace(/\s/g, '')
@@ -78,42 +80,101 @@ const digits = (s: string) => s.replace(/\s/g, '')
 export const bankFile = (s: State) =>
   csv([
     ['Employee ID', 'Name', 'Account number', 'IFSC code', 'Amount', 'Note'],
-    ...onPayroll(s).filter((p) => !isHeld(s, p)).map((p) => [p.id, p.name, digits(p.details.account), p.details.ifsc, salary(s, p).net, `Salary ${PERIOD.label}`]),
+    ...toPay(s).map((p) => [p.id, p.name, digits(p.details.account), p.details.ifsc, salary(s, p).net, `Salary ${PERIOD.label}`]),
   ])
 
-export const pfEsiFile = (s: State) =>
+/** Both shares, because the company pays them together. */
+export const pfEsiFile = (s: State, list: Paid = everyone(s)) =>
   csv([
-    ['Employee ID', 'Name', 'UAN', 'Paid days', 'Pay earned', 'PF, employee share', 'ESI, employee share'],
-    ...onPayroll(s).map((p) => { const m = salary(s, p); return [p.id, p.name, uanText(p), m.paidDays, m.earned, m.pf, m.esi] }),
+    ['Employee ID', 'Name', 'UAN', 'Paid days', 'Pay earned', 'PF, employee share', 'PF, company share', 'ESI, employee share', 'ESI, company share'],
+    ...list.map(([p, m]) => [p.id, p.name, uanText(p), m.paidDays, m.earned, m.pf, m.employer?.pf ?? m.pf, m.esi, m.employer?.esi ?? 0]),
   ])
+
+// ---- Payslips. The one on screen and the PDF are made from the same lines.
 
 export const payLines = (m: PayResult) => ({
-  earnings: ([['Basic', m.basic], ['HRA', m.hra], ['Special allowance', m.special], ['Incentive', m.incentive], ['Arrears', m.arrears], ['Reimbursement', m.reimbursement]] as [string, number][]).filter((l) => l[1]),
-  deductions: ([['PF', m.pf], ['ESI', m.esi], ['Professional tax', m.professionalTax], ['TDS', m.tds], ['Advance recovery', m.recovery]] as [string, number][]).filter((l) => l[1]),
+  earnings: ([['Basic', m.basic, m.full?.basic], ['HRA', m.hra, m.full?.hra], ['Special allowance', m.special, m.full?.special], ['Incentive', m.incentive], ['Arrears', m.arrears]] as [string, number, number?][]).filter((l) => l[1] || l[2]),
+  deductions: ([['Provident fund (PF)', m.pf], ['State insurance (ESI)', m.esi], ['Professional tax', m.professionalTax], ['Income tax (TDS)', m.tds], ['Advance recovery', m.recovery], ['Overpaid earlier', m.overpaid ?? 0]] as [string, number][]).filter((l) => l[1]),
 })
 
-type Firm = { name: string; address: string; logo: string }
-function slipPage(company: Firm, month: string, p: Person, m: PayResult): Page {
-  const left = company.logo ? 108 : 56
-  const out: Page = [
-    ...(company.logo ? [{ image: company.logo, x: 56, y: 744, side: 40 }] : []),
-    { text: company.name, x: left, y: 770, size: 18, bold: true }, { text: company.address, x: left, y: 748 }, { text: `Payslip, ${month}`, x: 539, y: 770, size: 12, right: true }, { rule: 728 },
-    { text: p.name, x: 56, y: 700, size: 14, bold: true }, { text: `${p.id}, ${p.role}, ${p.department}`, x: 56, y: 682 },
-    { text: `${m.paidDays} of ${m.daysInMonth} days paid${uanText(p) ? `. UAN ${uanText(p)}` : ''}`, x: 56, y: 664 }, { rule: 644 },
+export type Firm = { name: string; address: string; logo: string }
+/** Who was paid, for which days, and where to. The label is the month's name, such as December 2026. */
+export function slipFacts(p: Person, m: PayResult, label: string): [string, string][] {
+  const now = whoOf(p), who = m.who ?? now
+  const [name, year] = label.split(' ')
+  const unpaid = m.daysInMonth - m.paidDays
+  return [
+    ['Employee ID', p.id], ['Pay period', MONTHS.includes(name!) ? `1 to ${m.daysInMonth} ${name} ${year}` : label],
+    ['Designation', who.role], ['Days in the month', String(m.daysInMonth)],
+    ['Department', who.department], ['Days paid', String(m.paidDays)],
+    ['Date of joining', who.since && fullDate(who.since)], ['Days not paid', String(unpaid)],
+    ['UAN', groups(who.uan || now.uan) || 'Not added yet'], ['Bank account', who.account || now.account ? `XXXX ${who.account || now.account}` : 'Not added yet'],
+    ['PAN', who.pan || now.pan ? `XXXX ${who.pan || now.pan}` : 'Not added yet'], ['Monthly pay', rupees(m.raise ? m.raise.to : m.monthly)],
   ]
-  let y = 618
-  const block = (title: string, lines: [string, number][]) => {
-    out.push({ text: title, x: 56, y, bold: true, size: 12 })
-    y -= 24
-    for (const [name, v] of lines) { out.push({ text: name, x: 56, y }, { text: rupees(v), x: 539, y, right: true }); y -= 20 }
-    y -= 12
-  }
-  const l = payLines(m)
-  block('Earnings', [...l.earnings, ['Total earned', m.wages + m.reimbursement]])
-  block('Deductions', [...l.deductions, ['Total taken off', m.deductions]])
-  out.push({ rule: y + 8 }, { text: 'Net pay', x: 56, y: y - 16, size: 14, bold: true }, { text: rupees(m.net), x: 539, y: y - 16, size: 14, bold: true, right: true })
+}
+/** What a reader of the payslip can't work out from the lines alone. */
+export function slipNotes(m: PayResult): string[] {
+  return [
+    m.raise && `Monthly pay changed from ${rupees(m.monthly)} to ${rupees(m.raise.to)} on day ${m.raise.fromDay}, so this month is split.`,
+    m.employer && m.employer.pf + m.employer.esi > 0 && `On top of this salary the company pays ${[m.employer.pf && `${rupees(m.employer.pf)} to PF`, m.employer.esi && `${rupees(m.employer.esi)} to ESI`].filter(Boolean).join(' and ')}.`,
+  ].filter((x): x is string => !!x)
+}
+export const DRAFT = 'Draft. Payroll isn’t locked, so amounts can still change.'
+
+function slipPage(company: Firm, month: string, p: Person, m: PayResult, draft: boolean): Page {
+  const out: Page = []
+  const put = (text: string, x: number, y: number, more: { size?: number; bold?: boolean; right?: boolean; soft?: boolean } = {}) => out.push({ text, x, y, size: 10, ...more })
+  const left = company.logo ? 108 : 56
+  if (company.logo) out.push({ image: company.logo, x: 56, y: 750, side: 40 })
+  put(company.name, left, 774, { size: 16, bold: true })
+  put(draft ? 'Draft payslip' : 'Payslip', 539, 774, { size: 14, bold: true, right: true })
+  put(month, 539, 757, { right: true, soft: true })
+  const address = company.address ? wrap(company.address, 330 - (left - 56), 10) : []
+  address.forEach((l, i) => put(l, left, 757 - i * 14, { soft: true }))
+  let y = Math.min(732, 757 - address.length * 14)
+  out.push({ rule: y })
+  y -= 26
+  put((m.who ?? p).name, 56, y, { size: 14, bold: true })
+  y -= 24
+  let tall = 1
+  slipFacts(p, m, month).forEach(([name, value], i) => {
+    const x = i % 2 ? 312 : 56
+    // A long value goes on a second line instead of into the next column.
+    const lines = wrap(value, 138, 10)
+    put(name, x, y, { soft: true })
+    lines.forEach((l, n) => put(l, x + 92, y - n * 12))
+    tall = Math.max(tall, lines.length)
+    if (i % 2) { y -= 6 + tall * 12; tall = 1 }
+  })
+  y -= 10
+  // Earnings on the left, deductions on the right
+  const { earnings, deductions } = payLines(m)
+  out.push({ box: y - 7, x: 56, width: 483, height: 22 })
+  put('Earnings', 64, y, { bold: true }); put('Full month', 226, y, { right: true, soft: true }); put('Earned', 296, y, { right: true, soft: true })
+  put('Deductions', 320, y, { bold: true }); put('Amount', 531, y, { right: true, soft: true })
+  const top = y - 24
+  earnings.forEach(([name, v, full], i) => { put(name, 64, top - i * 19); if (full !== undefined) put(rupees(full), 226, top - i * 19, { right: true, soft: true }); put(rupees(v), 296, top - i * 19, { right: true }) })
+  deductions.forEach(([name, v], i) => { put(name, 320, top - i * 19); put(rupees(v), 531, top - i * 19, { right: true }) })
+  if (!deductions.length) put('None', 320, top, { soft: true })
+  y = top - Math.max(earnings.length, deductions.length, 1) * 19
+  out.push({ rule: y + 8 })
+  y -= 8
+  put('Gross pay', 64, y, { bold: true }); if (m.full) put(rupees(m.full.total), 226, y, { right: true, soft: true }); put(rupees(m.wages), 296, y, { right: true, bold: true })
+  put('Total deductions', 320, y, { bold: true }); put(rupees(m.deductions), 531, y, { right: true, bold: true })
+  y -= 24
+  if (m.reimbursement) { put('Reimbursement, added to net pay', 64, y); put(rupees(m.reimbursement), 531, y, { right: true }); y -= 24 }
+  const words = wrap(inWords(m.net), 467, 10)
+  const height = 42 + words.length * 14
+  out.push({ box: y - height + 14, x: 56, width: 483, height })
+  put('Net pay', 64, y - 10, { size: 14, bold: true }); put(rupees(m.net), 531, y - 10, { size: 14, bold: true, right: true })
+  words.forEach((l, i) => put(l, 64, y - 30 - i * 14, { soft: true }))
+  y -= height + 8
+  for (const n of [...slipNotes(m), draft ? DRAFT : 'Made by computer, so it needs no signature.']) for (const l of [...wrap(n, 483, 9)]) { put(l, 56, y, { size: 9, soft: true }); y -= 13 }
   return out
 }
-export const payslips = (company: Firm, month: string, list: [Person, PayResult][]) => makePdf(list.map(([p, m]) => slipPage(company, month, p, m)))
+export const payslips = (company: Firm, month: string, list: Paid, draft = false) => makePdf(list.map(([p, m]) => slipPage(company, month, p, m, draft)))
+/** Registered office, or the first branch when nobody has added one. A payslip needs an address. */
+export const firmOf = (s: State): Firm => ({ ...s.company, address: s.company.address || (s.branches[0] ? `${s.branches[0].city}, ${s.branches[0].state}` : '') })
+export const savePayslip = (s: State, month: string, p: Person, m: PayResult, draft = false) => save(fileName(draft ? 'draft payslip' : 'payslip', p.name, month) + '.pdf', payslips(firmOf(s), month, [[p, m]], draft), 'application/pdf')
 
 export const fileName = (...parts: string[]) => parts.join(' ').toLowerCase().replace(/[^a-z0-9]+/g, '-')

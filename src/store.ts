@@ -9,13 +9,13 @@ import {
 import { addMonths, dayMonth, dayOf, isOff, leaveSize, monthDays, shiftMonth, spanText, workingDays } from '@/lib/dates'
 import { checkDetails, NO_UAN } from '@/lib/checks'
 import { count, normalise, rupees } from '@/lib/format'
-import { calculatePay } from '@/payroll/engine'
-import type { Branch, DayStatus, Details, Doc, Education, Extra, Joiner, LeaveRequest, Mark, PayResult, PayRules, Person, Sale, SalaryStructure, Work } from '@/types'
+import { calculateFinalPay, calculatePay } from '@/payroll/engine'
+import type { Branch, DayStatus, Details, Doc, Education, Extra, Joiner, LeaveRequest, Mark, PayResult, PayRules, Person, Sale, SalaryStructure, SlipPerson, Work } from '@/types'
 
 export type FileKind = 'bank' | 'slips' | 'pf'
 export type RuleKind = 'pf' | 'esi' | 'pt'
 
-interface OtherPayment { id: number; person: string; amount: number; why: string; final?: boolean }
+interface OtherPayment { id: number; person: string; amount: number; why: string; final?: boolean; /** The month it belongs to, and its payslip. */ month?: string; slip?: PayResult }
 interface PlannedRule { rate: number; limit: number; from: string }
 
 /** The company's own numbers. They can wait, so a new company starts without them. */
@@ -182,25 +182,39 @@ export function row(s: State, p: Person, days: string[]): DayStatus[] {
 }
 const monthRow = (s: State, p: Person) => row(s, p, MONTH_DAYS)
 
+/** ESI goes on until the half-year ends, in September or March, for anyone who paid it the month before. */
+const esiStays = (p: Person, month: string) => !/-(04|10)$/.test(month) && !!lastSalary(p)?.esi
+/** What one person's salary is worked out from, apart from the days and the extras. */
+const terms = (s: State, p: Person, month = PERIOD.key) => ({
+  rules: s.rules, structure: s.structure, earnedLeave: balance(s, p.id, 'EL'), esiStays: esiStays(p, month), february: month.endsWith('-02'), noTax: p.noTax,
+})
+/** Final pay already sent in this month. Payroll then only adds its payslip and its PF. */
+export const paidOnLeaving = (s: State, p: Person) => s.otherPayments.find((o) => o.final && o.person === p.id && o.month === PERIOD.key && o.slip)
 export const salary = (s: State, p: Person): PayResult =>
-  s.locked?.[p.id] ??
-  calculatePay({
-    monthly: p.pay, raise: p.raise, days: monthRow(s, p), extras: s.extras.filter((e) => e.person === p.id),
-    rules: s.rules, structure: s.structure, earnedLeave: balance(s, p.id, 'EL'),
-  })
+  s.locked?.[p.id] ?? paidOnLeaving(s, p)?.slip ??
+  calculatePay({ ...terms(s, p), monthly: p.pay, raise: p.raise, days: monthRow(s, p), extras: s.extras.filter((e) => e.person === p.id) })
+
+/** Who a payslip is for. ID numbers are cut to their last four characters, because payslips get forwarded. */
+export const whoOf = (p: Person): SlipPerson => ({
+  name: p.name, role: p.role, department: p.department, since: p.since, pan: normalise(p.details.pan).slice(-4), uan: p.details.uan === NO_UAN ? '' : normalise(p.details.uan), account: normalise(p.details.account).slice(-4),
+})
 
 /** Last month's payslip. In the sample: full attendance, old pay, the usual income tax. */
-export const lastSalary = (p: Person): PayResult | null =>
-  REAL ? (useStore.getState().past[shiftMonth(PERIOD.key, -1)]?.[p.id] ?? null)
+export const lastSalary = (p: Person, month = shiftMonth(PERIOD.key, -1)): PayResult | null =>
+  REAL ? (useStore.getState().past[month]?.[p.id] ?? null)
   : !p.paidBefore
     ? null
     : calculatePay({
-        monthly: p.pay, days: Array<DayStatus>(30).fill('P'), rules: DEFAULT_RULES, structure: DEFAULT_STRUCTURE, earnedLeave: 0,
+        monthly: p.pay, days: Array<DayStatus>(monthDays(month).length).fill('P'), rules: DEFAULT_RULES, structure: DEFAULT_STRUCTURE, earnedLeave: 0,
         extras: seedExtras().filter((e) => e.person === p.id && e.type === 'TDS'),
       })
 
 export const missingBank = (p: Person) => !p.details.account
-export const isHeld = (s: State, p: Person) => s.held.includes(p.id) || missingBank(p)
+export const isHeld = (s: State, p: Person) => !paidOnLeaving(s, p) && (s.held.includes(p.id) || missingBank(p))
+/** The salaries that go out with this month's bank file. */
+export const toPay = (s: State) => onPayroll(s).filter((p) => !isHeld(s, p) && !paidOnLeaving(s, p) && salary(s, p).net > 0)
+/** Pay below zero can't be sent, so it stops the month from being locked. */
+export const belowZero = (s: State) => onPayroll(s).filter((p) => salary(s, p).net < 0)
 export const total = (s: State, people = onPayroll(s)) => people.reduce((sum, p) => sum + salary(s, p).net, 0)
 /** Net pay of the months before this one, oldest first. */
 export const earlierMonths = (s: State) =>
@@ -268,6 +282,7 @@ export function explain(s: State, p: Person): Look {
   if (m.incentive) reasons.push(`Incentive of ${rupees(m.incentive)}.`)
   if (m.arrears) reasons.push(`Arrears of ${rupees(m.arrears)}.`)
   if (m.reimbursement) reasons.push(`Reimbursement of ${rupees(m.reimbursement)}.`)
+  if (m.overpaid) reasons.push(`Paid too much earlier, so ${rupees(m.overpaid)} is taken back.`)
   if (m.recovery && m.deductionShare <= 0.5) reasons.push(`Advance recovery of ${rupees(m.recovery)}.`)
   return { person: p, pay: m, last, diff: last ? m.net - last.net : null, reasons, problems }
 }
@@ -325,8 +340,8 @@ export const finishExtras = () => change((s) => void (s.extrasChecked = true))
 
 export const lockPayroll = () =>
   change((s) => {
-    if (!s.attendanceLocked) return
-    const results = Object.fromEntries(onPayroll(s).map((p) => [p.id, salary(s, p)]))
+    if (!s.attendanceLocked || belowZero(s).length) return
+    const results = Object.fromEntries(onPayroll(s).map((p) => [p.id, { ...salary(s, p), who: whoOf(p) }]))
     for (const p of onPayroll(s)) {
       const r = results[p.id]!
       if (r.leaveUsed) s.balances[p.id]!.EL = balance(s, p.id, 'EL') - r.leaveUsed
@@ -340,6 +355,24 @@ export const toggleHold = (id: string) =>
   change((s) => {
     s.held = s.held.includes(id) ? s.held.filter((x) => x !== id) : [...s.held, id]
     delete s.files.bank // the list of payments changed, so the old file is wrong
+  })
+/** Final pay for a leaver: the days worked in their last month, with the same deductions as any salary. */
+export function finalPay(s: State, p: Person): { slip: PayResult; /** Advance that final pay can't cover. */ left: number } {
+  const month = p.lastDay!.slice(0, 7), now = month === PERIOD.key
+  const mine = s.extras.filter((e) => e.person === p.id)
+  const taken = now || s.locked ? 0 : mine.reduce((n, e) => n + (e.type === 'Advance recovery' ? e.amount : 0), 0)
+  const owed = Math.max(0, (p.advance?.owed ?? 0) - taken)
+  // Income tax repeats each month. Everything else was for this month only.
+  const extras = mine.filter((e) => (now ? e.type !== 'Advance recovery' : e.type === 'TDS'))
+  const slip = calculateFinalPay({ ...terms(s, p, month), monthly: now ? p.pay : currentPay(p), raise: now ? p.raise : undefined, days: row(s, p, monthDays(month)), extras }, owed)
+  return { slip: { ...slip, who: whoOf(p) }, left: owed - slip.recovery }
+}
+export const setNoTax = (id: string, on: boolean) =>
+  change((s) => {
+    const p = person(s, id)
+    if (on) p.noTax = true
+    else delete p.noTax
+    log(s, id, on ? 'No professional tax' : 'Pays professional tax', 'Changed in Pay rules.')
   })
 export const addPayment = (p: Omit<OtherPayment, 'id'>) => change((s) => void s.otherPayments.push({ ...p, id: s.nextId++ }))
 
@@ -465,6 +498,7 @@ export const recordChange = (id: string, c: Change, date: string, remark: string
       else if (REAL && date === MONTH_START && !s.locked && !p.raise) p.pay = pay
       else {
         p.payNow = pay
+        p.payFrom = date
         if (date < TODAY) title += `, difference paid in ${PERIOD.next}`
       }
     }
@@ -632,7 +666,7 @@ export const newCompany = (c: NewCompany): State => ({
       ...[0, 1].flatMap((n) => { const y = Number(TODAY.slice(0, 4)) + n; return [{ date: `${y}-01-26`, name: 'Republic Day' }, { date: `${y}-08-15`, name: 'Independence Day' }, { date: `${y}-10-02`, name: 'Gandhi Jayanti' }] }).filter((h) => h.date >= TODAY).slice(0, 3),
     ] }],
     // Professional tax is different in every state, and some have none. Better off than wrong.
-    rules: { ...DEFAULT_RULES, professionalTax: 0 },
+    rules: { ...DEFAULT_RULES, professionalTax: 0, februaryTax: undefined },
     access: [{ name: c.hr, role: 'HR manager' }],
   })
 export const createCompany = (c: NewCompany) => useStore.setState(newCompany(c))
@@ -649,7 +683,7 @@ export const saveRule = (k: RuleKind, rate: number, limit: number, from: string)
 function applyRule(rules: PayRules, k: RuleKind, rate: number, limit: number) {
   if (k === 'pf') Object.assign(rules, { pfRate: rate, pfCap: limit })
   if (k === 'esi') Object.assign(rules, { esiRate: rate, esiLimit: limit })
-  if (k === 'pt') rules.professionalTax = rate
+  if (k === 'pt') Object.assign(rules, { professionalTax: rate, februaryTax: limit || undefined })
 }
 export const reset = () => useStore.setState((s) => ({ ...seed(), viewer: s.viewer }))
 
@@ -691,20 +725,53 @@ export const toAgree = (s: State, id: string) => s.documents.filter((d) => d.per
 
 // ---- The next month
 
+/** What this month and earlier ones should have paid, less what they did: late leave, and raises that started on a day already paid for. */
+function difference(s: State, p: Person): number {
+  const paid = s.locked?.[p.id], sheet = s.sheet?.[p.id]
+  if (!paid || !sheet || paidOnLeaving(s, p)) return 0
+  // Both sides use the same rules, so a rule changed since then makes no difference.
+  const same = { ...terms(s, p), earnedLeave: balance(s, p.id, 'EL') + paid.leaveUsed, monthly: paid.monthly, raise: paid.raise, extras: [] }
+  const should = calculatePay({ ...same, days: row({ ...s, sheet: null }, p, MONTH_DAYS) })
+  let sum = should.earned - calculatePay({ ...same, days: sheet }).earned
+  if (p.payNow && p.payFrom && p.payFrom <= MONTH_END)
+    for (const [month, was] of [...Object.keys(s.past).map((k) => [k, s.past[k]![p.id]] as const), [PERIOD.key, should] as const]) {
+      if (!was || month < p.payFrom.slice(0, 7)) continue
+      const from = p.payFrom.startsWith(month) ? dayOf(p.payFrom) : 1, n = was.daysInMonth
+      const old = was.raise ? (was.monthly * Math.max(0, was.raise.fromDay - from) + was.raise.to * (n - Math.max(from, was.raise.fromDay) + 1)) / n : (was.monthly * (n - from + 1)) / n
+      const due = (p.payNow * (n - from + 1)) / n
+      // Days that weren't paid then don't earn a difference now.
+      sum += ((due - old) * Math.min(was.paidDays, n - from + 1)) / (n - from + 1)
+    }
+  return Math.round(sum)
+}
+
 /** Everyone's pay on the first day of the next month, once this month's payroll is locked. Doing it twice changes nothing. */
 export function nextMonth(s: State) {
   const month = shiftMonth(PERIOD.key, 1)
   let id = Math.max(s.nextId, Date.now())
   const people = s.people.map((p) => {
-    const { raise, payNow, payLater, ...rest } = p
-    const next: Person = { ...rest, pay: payNow ?? raise?.to ?? p.pay }
-    if (payLater && payLater.from <= month + '-01') next.pay = payLater.pay
-    else if (payLater?.from.startsWith(month)) next.raise = { to: payLater.pay, fromDay: dayOf(payLater.from) }
-    else if (payLater) next.payLater = payLater
+    const { raise, payNow, payFrom, payLater, ...rest } = p
+    // A raise can be written down after this month ended but before the next one is opened.
+    const after = !!payNow && !!payFrom && payFrom > MONTH_END
+    const next: Person = { ...rest, pay: (after ? undefined : payNow) ?? raise?.to ?? p.pay }
+    for (const r of [after && { pay: payNow, from: payFrom }, payLater]) {
+      if (!r) continue
+      if (r.from <= month + '-01') next.pay = r.pay
+      else if (r.from.startsWith(month)) next.raise = { to: r.pay, fromDay: dayOf(r.from) }
+      else next.payLater = r
+    }
     return next
   })
-  const extras: Extra[] = people.filter((p) => p.advance?.owed && !(p.lastDay && p.lastDay < month + '-01'))
-    .map((p) => ({ id: id++, person: p.id, type: 'Advance recovery', amount: Math.min(p.advance!.monthly, p.advance!.owed), owed: p.advance!.owed }))
+  const staying = s.people.filter((p) => !(p.lastDay && p.lastDay < month + '-01') && !finalPaid(s, p.id))
+  const extras: Extra[] = staying.flatMap((p) => {
+    const diff = difference(s, p)
+    const tax = s.extras.filter((e) => e.person === p.id && e.type === 'TDS').reduce((n, e) => n + e.amount, 0)
+    return [
+      p.advance?.owed ? { type: 'Advance recovery' as const, amount: Math.min(p.advance.monthly, p.advance.owed), owed: p.advance.owed } : null,
+      tax ? { type: 'TDS' as const, amount: tax } : null,
+      diff ? { type: diff > 0 ? 'Arrears' as const : 'Overpaid earlier' as const, amount: Math.abs(diff) } : null,
+    ].filter((e) => !!e).map((e) => ({ id: id++, person: p.id, ...e }))
+  })
   const rules = { ...s.rules }, plannedRules = { ...s.plannedRules }
   for (const k of ['pf', 'esi', 'pt'] as const) {
     const plan = plannedRules[k]
@@ -712,5 +779,8 @@ export function nextMonth(s: State) {
     applyRule(rules, k, plan.rate, plan.limit)
     delete plannedRules[k]
   }
-  return { month, people, extras, rules, plannedRules }
+  // A salary still on hold is paid on its own later, so closing the month can't lose it.
+  const why = `${PERIOD.label} salary, was on hold`
+  const otherPayments = [...s.otherPayments, ...onPayroll(s).filter((p) => isHeld(s, p) && salary(s, p).net > 0 && !s.otherPayments.some((o) => o.person === p.id && o.why === why)).map((p) => ({ id: id++, person: p.id, amount: salary(s, p).net, why }))]
+  return { month, people, extras, rules, plannedRules, otherPayments }
 }

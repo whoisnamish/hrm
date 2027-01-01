@@ -16,9 +16,16 @@ export interface PayInput {
   structure: SalaryStructure
   /** Earned leave left, used only when half-days are taken from leave. */
   earnedLeave: number
+  /** ESI started in this half-year, so it goes on until the half-year ends, even above the limit. */
+  esiStays?: boolean
+  february?: boolean
+  noTax?: boolean
 }
 
-export function calculatePay({ monthly, raise, days, extras, rules, structure, earnedLeave }: PayInput): PayResult {
+/** The company's share of ESI, in percent. Its share of PF is the same as the employee's. An accountant still has to confirm both. */
+export const EMPLOYER_ESI = 3.25
+
+export function calculatePay({ monthly, raise, days, extras, rules, structure, earnedLeave, esiStays, february, noTax }: PayInput): PayResult {
   const daysInMonth = days.length
   const countOf = (s: DayStatus) => days.filter((d) => d === s).length
   const extra = (t: ExtraType) => extras.filter((e) => e.type === t).reduce((sum, e) => sum + e.amount, 0)
@@ -42,37 +49,48 @@ export function calculatePay({ monthly, raise, days, extras, rules, structure, e
   const earned = Math.round((gross * paidDays) / daysInMonth)
 
   // Special allowance takes the rest, so rounding can never lose a rupee.
-  const basic = Math.round((earned * structure.basic) / 100)
-  const hra = Math.min(earned - basic, Math.round((earned * structure.hra) / 100))
-  const special = earned - basic - hra
+  const split = (total: number) => {
+    const basic = Math.round((total * structure.basic) / 100)
+    const hra = Math.min(total - basic, Math.round((total * structure.hra) / 100))
+    return { basic, hra, special: total - basic - hra, total }
+  }
+  const { basic, hra, special } = split(earned)
 
   const incentive = extra('Incentive')
   const arrears = extra('Arrears')
   const reimbursement = extra('Reimbursement')
   const tds = extra('TDS')
   const recovery = extra('Advance recovery')
+  const overpaid = extra('Overpaid earlier')
 
   // PF counts at least half of pay as basic, even when the structure says less.
   const pfWage = (earned * Math.max(structure.basic, 50)) / 100
   const pf = Math.round((Math.min(pfWage, rules.pfCap) * rules.pfRate) / 100)
   // ESI is rounded up to the next rupee.
-  const esi = monthly <= rules.esiLimit ? Math.ceil((earned * rules.esiRate) / 100) : 0
-  const professionalTax = rules.professionalTax
+  const inEsi = rules.esiRate > 0 && (monthly <= rules.esiLimit || !!esiStays)
+  const esi = inEsi ? roundUp((earned * rules.esiRate) / 100) : 0
 
   const wages = earned + incentive + arrears
-  const deductions = pf + esi + professionalTax + tds + recovery
+  // Nobody pays it for a month without wages.
+  const professionalTax = noTax || wages <= 0 ? 0 : (february && rules.februaryTax) || rules.professionalTax
+  const deductions = pf + esi + professionalTax + tds + recovery + overpaid
 
   return {
     monthly, raise, daysInMonth, paidDays, halfDays, chargedHalfDays, leaveUsed, absent, unpaidLeave, notEmployed,
-    earned, basic, hra, special, incentive, arrears, reimbursement, pf, esi, professionalTax, tds, recovery, wages, deductions,
+    earned, basic, hra, special, incentive, arrears, reimbursement, pf, esi, professionalTax, tds, recovery, overpaid, wages, deductions,
+    full: split(Math.round(gross)),
+    employer: { pf, esi: inEsi ? roundUp((earned * EMPLOYER_ESI) / 100) : 0 },
     net: wages + reimbursement - deductions,
     deductionShare: wages > 0 ? deductions / wages : 0,
   }
 }
 
-/** Final pay for someone who leaves part-way through a month. At most half goes to an advance. */
-export function calculateFinalPay(monthly: number, daysWorked: number, daysInMonth: number, owed: number) {
-  const earned = Math.round((monthly / daysInMonth) * daysWorked)
-  const recovered = Math.min(owed, Math.floor(earned / 2))
-  return { earned, recovered, net: earned - recovered }
+/** Up to the next whole rupee. Tiny errors of computer arithmetic are dropped first, so exactly 150 stays 150. */
+const roundUp = (n: number) => Math.ceil(Number(n.toFixed(6)))
+
+/** Final pay for someone who leaves. An advance takes what it can, as long as all deductions stay within half of wages. */
+export function calculateFinalPay(input: PayInput, owed: number): PayResult {
+  const before = calculatePay(input)
+  const recovery = Math.max(0, Math.min(owed, Math.floor(before.wages / 2) - before.deductions))
+  return recovery ? calculatePay({ ...input, extras: [...input.extras, { type: 'Advance recovery', amount: recovery }] }) : before
 }

@@ -241,15 +241,15 @@ body:has(.paper-sheet) .sample { display: none; }
 /* ---------- The month: an overview and its three steps ---------- */
 .monthbtn { display: flex; align-items: center; gap: 8px; border-radius: 14px; padding: 4px 8px; margin-left: -8px; min-height: 44px; }
 .wrap:has(.track) { max-width: 1760px; }
-.track { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); padding: 8px; margin-bottom: 24px; }
-.track .knob { position: absolute; left: 8px; top: 8px; bottom: 8px; width: calc((100% - 16px) / 4); border-radius: 18px; background: var(--fill-soft); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.track { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); padding: 8px; margin-bottom: 24px; }
+.track .knob { position: absolute; left: 8px; top: 8px; bottom: 8px; width: calc((100% - 16px) / 3); border-radius: 18px; background: var(--fill-soft); box-shadow: inset 0 0 0 1px var(--line-soft); }
 .track button { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 16px; min-height: 68px; border-radius: 18px; }
 .track button:disabled { color: var(--soft); }
 .track .dot { position: relative; z-index: 1; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); flex: none; color: var(--soft); transition: background 0.2s, color 0.2s; }
 .track [aria-current] .dot { background: var(--pill); color: #fff; box-shadow: 0 6px 12px -6px #2563eb99; }
 .track .done .dot { background: var(--black); color: #fff; box-shadow: none; }
 .track b { display: block; }
-.track button:nth-of-type(n + 3)::before { content: ''; position: absolute; right: calc(100% - 4px); top: 50%; width: 28px; height: 2px; background: var(--line); border-radius: 1px; }
+.track button:nth-of-type(n + 2)::before { content: ''; position: absolute; right: calc(100% - 4px); top: 50%; width: 28px; height: 2px; background: var(--line); border-radius: 1px; }
 .track .done + button::before { background: var(--black); }
 
 /* ---------- Attendance ---------- */
@@ -552,12 +552,17 @@ body:has(.paper-sheet) .sample { display: none; }
 .slippage { margin-top: 16px; border-radius: 20px; border: 1px solid var(--line); overflow: hidden; }
 .slipfirm { display: flex; align-items: center; gap: 12px; padding: 16px 20px; background: var(--iris), var(--white); border-bottom: 1px solid var(--line); }
 .slipwho { padding: 20px 20px 12px; }
-.sliplines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; padding: 8px 20px 16px; }
-.sliplines > div { display: flex; flex-direction: column; } .sliplines .kv { min-height: 40px; padding: 8px 0; gap: 8px; }
-.sliplines .sumline { margin-top: auto; }
-.slipnet { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; background: var(--fill-soft); border-top: 1px solid var(--line); font-weight: 600; }
+.slipwho h3 { margin-top: 0; }
+.slipfacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; margin: 0; padding: 4px 20px 20px; }
+.slipfacts dt { font-size: 13px; line-height: 18px; color: var(--soft); } .slipfacts dd { margin: 0; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sliptable { padding: 4px 20px 12px; }
+.sliptable table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 14px; line-height: 20px; }
+.sliptable th, .sliptable td { padding: 7px 0 7px 12px; text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; } .sliptable th:first-child { padding-left: 0; text-align: left; }
+.sliptable thead th { font-size: 13px; color: var(--soft); border-bottom: 1px solid var(--line); } .sliptable thead th:first-child { font-weight: 600; color: var(--ink); }
+.sliptable tfoot > tr > * { font-weight: 600; border-top: 1px solid var(--line); }
+.slipnet { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; background: var(--fill-soft); border-top: 1px solid var(--line); font-weight: 600; }
+.slipnet p { width: 100%; font-weight: 400; }
 .slipnet b { font-size: 22px; line-height: 28px; }
-@container (max-width: 859px) { .sliplines { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .can { display: grid; gap: 12px; margin-top: 16px; }
 .can li { display: flex; gap: 12px; }
 .can .icon { color: var(--green); }
@@ -774,10 +779,10 @@ body:has(.paper-sheet) .sample { display: none; }
   .pagehead > .actions { margin: 0; width: 100%; }
   .pagehead > .actions .btn { flex: 1; }
   .track { margin-bottom: 20px; padding: 6px; }
-  .track .knob { left: 6px; top: 6px; bottom: 6px; width: calc((100% - 12px) / 4); }
+  .track .knob { left: 6px; top: 6px; bottom: 6px; width: calc((100% - 12px) / 3); }
   .track button { flex-direction: column; gap: 6px; padding: 8px 0; text-align: center; font-size: 13px; }
   .track button small { display: none; }
-  .track button:nth-of-type(n + 3)::before { top: 28px; right: calc(50% + 24px); width: calc(100% - 48px); }
+  .track button:nth-of-type(n + 2)::before { top: 28px; right: calc(50% + 24px); width: calc(100% - 48px); }
   .row { flex-wrap: wrap; padding: 14px 20px; gap: 8px 12px; }
   .row > .actions { width: 100%; order: 3; }
   .cardhead .search { max-width: none !important; flex-basis: 100%; }

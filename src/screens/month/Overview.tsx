@@ -23,7 +23,7 @@ function todos(s: State): Todo[] {
   const pay = s.locked ? 0 : onPayroll(s).filter((p) => explain(s, p).problems.some((x) => x.to === 'extras')).length
   list.push(
     noBank.length > 0 && { icon: Landmark, tone: 'red', text: `${count(noBank.length, 'person has', 'people have')} no bank account`, note: `${noBank.map((p) => p.name).slice(0, 2).join(', ')} can’t be paid yet`, open: () => (noBank.length === 1 ? go('people', noBank[0]!.id) : showPeople('Missing details')) },
-    pay > 0 && { icon: CircleAlert, tone: 'red', text: `${count(pay, 'salary needs', 'salaries need')} fixing`, note: 'Too much is taken off', open: () => go('month', 'check') },
+    pay > 0 && { icon: CircleAlert, tone: 'red', text: `${count(pay, 'salary needs', 'salaries need')} fixing`, note: 'Too much is taken off', open: () => go('payroll', 'check') },
     boxes > 0 && { icon: CalendarCheck, tone: 'amber', text: `${count(boxes, 'box', 'boxes')} to mark for ${PERIOD.name}`, note: 'Attendance has to be locked before payroll', open: () => go('attendance') },
     leave > 0 && { icon: Hourglass, tone: 'amber', text: `${count(leave, 'leave request')} to answer`, note: 'Waiting for you', open: () => go('leave') },
     now > 0 && { icon: CalendarDays, tone: 'blue', text: `${count(now, 'person', 'people')} not checked in today`, note: 'Mark who is here', open: () => go('attendance', 'today') },
@@ -74,10 +74,10 @@ export function Overview() {
     <div className="stack">
       <PageHead title="Overview" text={todo.length ? `${count(todo.length, 'thing needs', 'things need')} you.` : 'Nothing needs you right now.'}>
         {!s.attendanceLocked && attendanceTodo(s) ? <Button kind="main" onClick={() => go('attendance')}>Finish attendance</Button>
-          : next >= 0 && people.length > 0 && <Button kind="main" onClick={() => go('month', STEPS[next])}>{['Go to Extras', 'Check salaries', 'Go to Pay'][next]}</Button>}
+          : next >= 0 && people.length > 0 && <Button kind="main" onClick={() => go('payroll', STEPS[next])}>{['Go to Extras', 'Check salaries', 'Go to Pay'][next]}</Button>}
       </PageHead>
       <div className="stats">
-        <Stat deep icon={IndianRupee} title={s.locked ? `Pay for ${PERIOD.name}` : `To pay for ${PERIOD.name}`} big={rupees(net)} note={`${count(people.length, 'person', 'people')}, by ${s.payDay} ${PERIOD.next}`} onClick={() => go('month', 'check')} />
+        <Stat deep icon={IndianRupee} title={s.locked ? `Pay for ${PERIOD.name}` : `To pay for ${PERIOD.name}`} big={rupees(net)} note={`${count(people.length, 'person', 'people')}, by ${s.payDay} ${PERIOD.next}`} onClick={() => go('payroll', 'check')} />
         <Stat icon={CalendarCheck} title="At work today" big={now.working.length ? `${now.here.length} of ${now.working.length}` : 'Day off'} note={now.working.length ? `${now.away.length} away, ${now.waiting.length} not marked` : 'Nobody is due in'} onClick={() => go('attendance', 'today')} />
         <Stat icon={CalendarDays} title="Attendance" big={`${attendanceRate(s).rate}%`} note={`of marked days in ${PERIOD.name}`} onClick={() => go('attendance', 'summary')} />
         <Stat icon={Users} title="People" big={String(staff)} note={leaving ? `${leaving} leaving soon` : 'Nobody is leaving'} onClick={() => go('people')} />

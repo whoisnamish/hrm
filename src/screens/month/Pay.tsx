@@ -1,15 +1,15 @@
-import { Check, Download, FileText, Landmark, Lock, Pause, Play, Plus, Receipt, Search, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import { Check, Download, FileText, Landmark, Lock, Pause, Play, Plus, Receipt, Search, ShieldCheck, Table2, Users, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { REAL } from '@/clock'
 import { startNextMonth } from '@/cloud'
 import { PERIOD } from '@/data/seed'
-import { dayMonth, dayOf, monthDays } from '@/lib/dates'
-import { bankFile, csv, fileName, payslips, pfEsiFile, save, savedText } from '@/lib/files'
+import { dayMonth, monthName } from '@/lib/dates'
+import { bankFile, csv, fileName, firmOf, payLines, payslips, pfEsiFile, salaryRows, save, saveCsv, savedText } from '@/lib/files'
 import { count, parseMoney, rupees } from '@/lib/format'
-import { calculateFinalPay } from '@/payroll/engine'
 import { go } from '@/router'
-import { addPayment, allFiles, currentPay, findPerson, isHeld, joinsLater, lastSalary, markDownloaded, missingBank, onPayroll, salary, toggleHold, useStore, type FileKind } from '@/store'
+import { addPayment, allFiles, finalPay, findPerson, isHeld, joinsLater, lastSalary, markDownloaded, missingBank, onPayroll, paidOnLeaving, salary, toggleHold, toPay, useStore, type FileKind } from '@/store'
 import type { PayResult, Person } from '@/types'
+import { Working } from '@/ui/payslip'
 import { Avatar, Button, Card, CardHead, Chip, Field, Form, Icon, PageHead, Pair, Pop, say, Select, Tag, useMistake } from '@/ui/kit'
 
 const MONTH_END = `${PERIOD.key}-${PERIOD.days}`
@@ -24,13 +24,13 @@ export function Pay() {
       <div className="stack">
         <PageHead title="Pay" text="The files appear here once payroll is locked." />
         <div className="cols">
-          <Card className="iris drop"><div className="paper" aria-hidden><i /><i /><i><Icon of={Lock} /></i></div><h2>Not locked yet</h2><p className="soft">Finish Check, and the bank file, payslips and PF files are made for you.</p></Card>
+          <Card className="iris drop"><div className="paper" aria-hidden><i /><i /><i><Icon of={Lock} /></i></div><h2>Not locked yet</h2><p className="soft">Once payroll is locked, the bank file, payslips and PF files are made for you. Until then, every salary has a draft payslip under Check.</p><Button kind="main" style={{ marginTop: 12 }} onClick={() => go('payroll', 'check')}>Go to Check</Button></Card>
           <Fixes />
         </div>
       </div>
     )
-  const paid = people.filter((p) => !isHeld(s, p))
-  const held = people.length - paid.length
+  const paid = toPay(s)
+  const held = people.filter((p) => isHeld(s, p)).length
   const amount = paid.reduce((n, p) => n + salary(s, p).net, 0)
   const shown = people.filter((p) => p.name.toLowerCase().includes(find.trim().toLowerCase()))
   const name = (t: string) => fileName(t, PERIOD.label)
@@ -46,7 +46,7 @@ export function Pay() {
       ) : <PageHead title="Pay" text={`Payroll is locked. ${rupees(amount)} to ${paid.length} people, due by ${s.payDay} ${PERIOD.next}.`} />}
       <div className="thirds">
         <FileCard kind="bank" icon={Landmark} title="Bank file" text={`${count(paid.length, 'payment')}, ${rupees(amount)}`} main onSave={() => save(name('bank file') + '.csv', bankFile(s), 'text/csv')} />
-        <FileCard kind="slips" icon={FileText} title="Payslips" text={`${people.length} pages in one PDF`} onSave={() => save(name('payslips') + '.pdf', payslips(s.company, PERIOD.label, people.map((p) => [p, salary(s, p)])), 'application/pdf')} />
+        <FileCard kind="slips" icon={FileText} title="Payslips" text={`${people.length} pages in one PDF`} onSave={() => save(name('payslips') + '.pdf', payslips(firmOf(s), PERIOD.label, people.map((p) => [p, salary(s, p)])), 'application/pdf')} />
         <FileCard kind="pf" icon={ShieldCheck} title="PF and ESI file" text={`Due by 15 ${PERIOD.next}`} onSave={() => save(name('pf and esi') + '.csv', pfEsiFile(s), 'text/csv')} />
       </div>
       <div className="cols">
@@ -77,14 +77,15 @@ function PayRow({ person: p }: { person: Person }) {
   const s = useStore()
   const held = s.held.includes(p.id)
   const m = salary(s, p)
+  const gone = paidOnLeaving(s, p)
   return (
     <div className="row">
       <Avatar name={p.name} />
-      <div className="grow"><b>{p.name}</b><p className={isHeld(s, p) ? 'bad' : ''}>{missingBank(p) ? 'On hold. No bank account.' : held ? 'On hold. Left out of the bank file.' : p.role}</p></div>
+      <div className="grow"><b>{p.name}</b><p className={isHeld(s, p) ? 'bad' : ''}>{gone ? 'Paid on its own, as final pay.' : missingBank(p) ? 'On hold. No bank account.' : held ? 'On hold. Left out of the bank file.' : p.role}</p></div>
       <div className="amount num" style={{ minWidth: 72 }}><b>{rupees(m.net)}</b></div>
       <div className="actions">
-        {missingBank(p) ? <Button onClick={() => go('people', p.id, 'bank')}>Add bank details</Button> : <Button icon={held ? Play : Pause} onClick={() => { toggleHold(p.id); say(held ? `${p.name} released` : `${p.name} is on hold`) }}>{held ? 'Release' : 'Hold'}</Button>}
-        <Button icon={Download} aria-label={`Download ${p.name}’s payslip`} onClick={() => { save(fileName('payslip', p.name, PERIOD.label) + '.pdf', payslips(s.company, PERIOD.label, [[p, m]]), 'application/pdf'); say(savedText('Payslip')) }} />
+        {gone ? null : missingBank(p) ? <Button onClick={() => go('people', p.id, 'bank')}>Add bank details</Button> : <Button icon={held ? Play : Pause} onClick={() => { toggleHold(p.id); say(held ? `${p.name} released` : `${p.name} is on hold`) }}>{held ? 'Release' : 'Hold'}</Button>}
+        <Working person={p} pay={m} download trigger={<Button aria-label={`${p.name}’s payslip`}>Payslip</Button>} />
       </div>
     </div>
   )
@@ -92,14 +93,17 @@ function PayRow({ person: p }: { person: Person }) {
 
 function Fixes() {
   const s = useStore()
-  const leaving = s.people.filter((p) => p.lastDay && p.lastDay > MONTH_END && !joinsLater(p) && !s.otherPayments.some((o) => o.final && o.person === p.id))
+  const leaving = s.people.filter((p) => p.lastDay && (s.locked ? p.lastDay > MONTH_END : p.lastDay >= PERIOD.key) && !joinsLater(p) && !s.otherPayments.some((o) => o.final && o.person === p.id))
   return (
     <Card>
       <CardHead icon={Receipt} title="Fix a payment" />
       <div className="rows">
         {s.otherPayments.map((o) => (
-          <div className="row" key={o.id}><Avatar name={findPerson(s, o.person).name} /><div className="grow"><b>{findPerson(s, o.person).name}</b><p>{o.why}</p></div><b className="num">{rupees(o.amount)}</b>
-            <Button icon={Download} aria-label="Download its bank file" onClick={() => { const p = findPerson(s, o.person); save(fileName('payment', p.name) + '.csv', csv([['Name', 'Account number', 'IFSC code', 'Amount', 'Note'], [p.name, p.details.account.replace(/\s/g, ''), p.details.ifsc, o.amount, o.why]]), 'text/csv'); say(savedText('Bank file')) }} />
+          <div className="row" key={o.id} style={{ flexWrap: 'wrap' }}><Avatar name={findPerson(s, o.person).name} /><div className="grow"><b>{findPerson(s, o.person).name}</b><p>{o.why}</p></div><b className="num">{rupees(o.amount)}</b>
+            <div className="actions" style={{ width: '100%', justifyContent: 'flex-end' }}>
+            {o.slip && o.month && <Working person={findPerson(s, o.person)} pay={o.slip} month={monthName(o.month)} download trigger={<Button>Payslip</Button>} />}
+            {missingBank(findPerson(s, o.person)) ? <Button onClick={() => go('people', o.person, 'bank')}>Add bank details</Button> : <Button icon={Download} aria-label="Download its bank file" onClick={() => { const p = findPerson(s, o.person); save(fileName('payment', p.name) + '.csv', csv([['Name', 'Account number', 'IFSC code', 'Amount', 'Note'], [p.name, p.details.account.replace(/\s/g, ''), p.details.ifsc, o.amount, o.why]]), 'text/csv'); say(savedText('Bank file')) }} />}
+            </div>
           </div>
         ))}
         {leaving.map((p) => <div className="row" key={p.id}><Avatar name={p.name} /><div className="grow"><b>{p.name}</b><p>Last day {dayMonth(p.lastDay!)}. Final wages are due within two working days.</p></div><FinalPay person={p} /></div>)}
@@ -110,16 +114,19 @@ function Fixes() {
 }
 
 function FinalPay({ person: p }: { person: Person }) {
+  const s = useStore()
   const day = p.lastDay!
-  const f = calculateFinalPay(currentPay(p), dayOf(day), monthDays(day.slice(0, 7)).length, p.advance?.owed ?? 0)
+  const { slip, left } = finalPay(s, p)
   return (
-    <Pop title={`Pay ${p.name}`} trigger={<Button>Pay a leaver</Button>}>
+    <Pop title={`Pay ${p.name}`} text="Days nobody marked count as worked. Unused leave isn’t included, so add it as a correction if you pay it out." trigger={<Button>Pay a leaver</Button>}>
       {(close) => (
         <div style={{ marginTop: 12 }}>
-          <Pair name={`Pay for 1 to ${dayMonth(day)}`}>{rupees(f.earned)}</Pair>
-          <Pair name="Advance to recover">{rupees(f.recovered)}</Pair>
-          <Pair total name="Final pay">{rupees(f.net)}</Pair>
-          <div className="formend"><Button kind="dark" onClick={() => { close(); addPayment({ person: p.id, amount: f.net, why: `Final pay, last day ${dayMonth(day)}`, final: true }); say('Final pay saved') }}>Save</Button></div>
+          <Pair name={`Pay for ${slip.paidDays} days, up to ${dayMonth(day)}`}>{rupees(slip.wages)}</Pair>
+          {payLines(slip).deductions.map(([name, v]) => <Pair key={name} name={name}>−{rupees(v)}</Pair>)}
+          {slip.reimbursement > 0 && <Pair name="Reimbursement">{rupees(slip.reimbursement)}</Pair>}
+          <Pair total name="Final pay">{rupees(slip.net)}</Pair>
+          {left > 0 && <p className="bad small">{rupees(left)} of the advance is still owed. Deductions can take at most half of wages.</p>}
+          <div className="formend"><Button kind="dark" onClick={() => { close(); addPayment({ person: p.id, amount: slip.net, why: `Final pay, last day ${dayMonth(day)}`, final: true, month: day.slice(0, 7), slip }); say('Final pay saved') }}>Save</Button></div>
         </div>
       )}
     </Pop>
@@ -156,12 +163,13 @@ export function PastMonth({ label, paidOn, month }: { label: string; paidOn?: st
   const name = label.split(' ')[0]!
   const list = month
     ? s.people.flatMap((p): [Person, PayResult][] => { const m = s.past[month]?.[p.id]; return m ? [[p, m]] : [] })
-    : onPayroll(s).map((p) => [p, lastSalary(p)] as const).filter((x): x is [Person, PayResult] => !!x[1] && x[0].since < (name === 'October' ? '2026-10' : '2026-11-30'))
+    : onPayroll(s).map((p) => [p, lastSalary(p, name === 'October' ? '2026-10' : undefined)] as const).filter((x): x is [Person, PayResult] => !!x[1] && x[0].since < (name === 'October' ? '2026-10' : '2026-11-30'))
   const net = list.reduce((n, [, m]) => n + m.net, 0)
   const files: [string, string, LucideIcon, () => void][] = [
-    ['Bank file', `${list.length} payments, ${rupees(net)}`, Landmark, () => save(fileName('bank file', label) + '.csv', csv([['Employee ID', 'Name', 'Amount'], ...list.map(([p, m]) => [p.id, p.name, m.net])]), 'text/csv')],
-    ['Payslips', `${list.length} pages in one PDF`, FileText, () => save(fileName('payslips', label) + '.pdf', payslips(s.company, label, list), 'application/pdf')],
-    ['PF and ESI file', 'As filed', ShieldCheck, () => save(fileName('pf and esi', label) + '.csv', csv([['Employee ID', 'Name', 'PF', 'ESI'], ...list.map(([p, m]) => [p.id, p.name, m.pf, m.esi])]), 'text/csv')],
+    // The bank file was for sending the money once, so it isn't offered again.
+    ['Salary breakup', `${list.length} people, ${rupees(net)}`, Table2, () => saveCsv(fileName('salaries', label), salaryRows(list))],
+    ['Payslips', `${list.length} pages in one PDF`, FileText, () => save(fileName('payslips', label) + '.pdf', payslips(firmOf(s), label, list), 'application/pdf')],
+    ['PF and ESI file', 'As filed', ShieldCheck, () => save(fileName('pf and esi', label) + '.csv', pfEsiFile(s, list), 'text/csv')],
   ]
   return (
     <div className="stack">

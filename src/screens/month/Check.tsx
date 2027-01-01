@@ -6,7 +6,7 @@ import { MONTHS } from '@/lib/dates'
 import { fileName, PAY_COLUMNS, salaryRows, saveCsv, savedText } from '@/lib/files'
 import { rupees } from '@/lib/format'
 import { go } from '@/router'
-import { earlierMonths, explain, lastTotal, lockPayroll, missingBank, onPayroll, salary, total, useStore, type Look } from '@/store'
+import { belowZero, earlierMonths, explain, lastTotal, lockPayroll, missingBank, onPayroll, salary, total, useStore, type Look } from '@/store'
 import { Avatar, Button, Card, CardHead, Chip, Confirm, Icon, PageHead, Reveal, Rolling, say, Tag } from '@/ui/kit'
 import { Working } from '@/ui/payslip'
 
@@ -24,13 +24,14 @@ export function Check() {
   const diff = net - before
   const sum = (f: (l: Look) => number) => looks.reduce((n, l) => n + f(l), 0)
   const noBank = people.filter(missingBank)
+  const minus = belowZero(s)
   const earlier = earlierMonths(s)
   const months = [...earlier, { month: PERIOD.key, net, people: people.length }]
   return (
     <div className="stack">
-      <PageHead title="Check" text={s.locked ? 'Payroll is locked. These figures are final.' : s.attendanceLocked ? 'Only salaries that need a look are open below.' : 'An early look. Lock attendance first to make it final.'}>
+      <PageHead title="Check" text={s.locked ? 'Payroll is locked. These figures are final.' : s.attendanceLocked ? minus.length ? `${minus.map((p) => p.name).join(' and ')} would get less than zero. Change the extras first.` : 'Only salaries that need a look are open below.' : 'An early look. Lock attendance first to make it final.'}>
         {!s.locked && (
-          <Confirm trigger={<Button kind="main" icon={Lock} disabled={!s.attendanceLocked}>Lock payroll</Button>} icon={Lock} title={`Lock ${PERIOD.name} payroll?`} yes="Lock payroll" no="Not yet" onYes={() => { lockPayroll(); say('Payroll locked'); go('month', 'pay') }}>
+          <Confirm trigger={<Button kind="main" icon={Lock} disabled={!s.attendanceLocked || minus.length > 0}>Lock payroll</Button>} icon={Lock} title={`Lock ${PERIOD.name} payroll?`} yes="Lock payroll" no="Not yet" onYes={() => { lockPayroll(); say('Payroll locked'); go('payroll', 'pay') }}>
             <p className="soft">{people.length} people, {rupees(net)}. This can’t be undone. Later mistakes are fixed with a hold or a correction.</p>
             {noBank.length > 0 && <p style={{ marginTop: 12 }}>{noBank.map((p) => p.name).join(' and ')} will stay on hold until there is a bank account.</p>}
           </Confirm>
@@ -91,7 +92,7 @@ function Breakup() {
   const show = (c: (typeof PAY_COLUMNS)[number], n: number) => (c.money === false ? n : n ? rupees(n) : '–')
   return (
     <Card>
-      <CardHead icon={Table2} title="Salary breakup"><span className="right"><Button icon={Download} onClick={() => { saveCsv(fileName('salaries', PERIOD.label), salaryRows(s)); say(savedText('Salary breakup')) }}>Export CSV</Button></span></CardHead>
+      <CardHead icon={Table2} title="Salary breakup"><span className="right"><Button icon={Download} onClick={() => { saveCsv(fileName('salaries', PERIOD.label), salaryRows(list.map(({ p, m }) => [p, m]))); say(savedText('Salary breakup')) }}>Export CSV</Button></span></CardHead>
       <div className="sheetwrap" tabIndex={0} role="region" aria-label="Salary breakup">
         <table className="bal money">
           <thead><tr><th>Name</th>{columns.map((c) => <th key={c.name}>{c.name}</th>)}</tr></thead>
@@ -105,7 +106,7 @@ function Breakup() {
 
 function LookRow({ look: { person: p, pay, diff, reasons, problems }, index }: { look: Look; index: number }) {
   const s = useStore()
-  const openExtra = () => go('month', 'extras', String(s.extras.find((e) => e.person === p.id && e.type === 'Advance recovery')?.id ?? ''))
+  const openExtra = () => go('payroll', 'extras', String(s.extras.find((e) => e.person === p.id && e.type === 'Advance recovery')?.id ?? ''))
   return (
     <div className="row" style={{ '--i': index } as React.CSSProperties}>
       <Avatar name={p.name} />
@@ -116,7 +117,7 @@ function LookRow({ look: { person: p, pay, diff, reasons, problems }, index }: {
       </div>
       <div className="actions">
       {!s.locked && problems.map((b) => <Button key={b.text} onClick={() => (b.to === 'person' ? go('people', p.id, 'bank') : openExtra())}>{b.action}</Button>)}
-      <Working person={p} pay={pay} trigger={<Button aria-label={`How ${p.name}’s salary was worked out`}>Breakup</Button>} />
+      <Working person={p} pay={pay} draft={!s.locked} download={!s.locked} trigger={<Button aria-label={`${p.name}’s ${s.locked ? '' : 'draft '}payslip`}>{s.locked ? 'Payslip' : 'Draft payslip'}</Button>} />
       </div>
       <div className="amount num"><b>{rupees(pay.net)}</b><span className="small soft">{diff === null ? 'No earlier month' : Math.abs(diff) < 1 ? 'No change' : `${diff > 0 ? '+' : ''}${rupees(diff)}`}</span></div>
     </div>
