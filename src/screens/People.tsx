@@ -4,20 +4,23 @@ import { create } from 'zustand'
 import { TODAY, UPLOAD_ROWS } from '@/data/seed'
 import { checkDetails, checkDob, checkName, checkPay, checkUnique, clean, youngNote } from '@/lib/checks'
 import { dayMonth, fullDate, lengthText, monthsBetween } from '@/lib/dates'
-import { fileName, peopleRows, saveCsv, savedText } from '@/lib/files'
+import { STANDING, fileName, peopleRows, saveCsv, savedText } from '@/lib/files'
 import { count, mobileText, normalise, parseMoney } from '@/lib/format'
 import { go } from '@/router'
 import { REAL } from '@/clock'
 import { FirstLogin } from './FirstLogin'
-import { addPeople, hasLeft, joinsLater, missingBank, missingDetails, useStore, type NewPerson } from '@/store'
+import { addPeople, hasLeft, joinsLater, missingBank, missingDetails, standing, useStore, type State, type NewPerson } from '@/store'
 import type { Person as TPerson } from '@/types'
 import { DateField } from '@/ui/calendar'
-import { Avatar, Button, Card, Chip, Drawer, Field, Form, Icon, Menu, MenuItem, PageHead, say, Select, Tag, useMistake } from '@/ui/kit'
+import { Avatar, Button, Card, Chip, Drawer, Field, Form, Icon, Menu, MenuItem, PageHead, say, Select, Tabs, Tag, useMistake } from '@/ui/kit'
 import { JoinCode, Joining } from './Joiners'
 import { Choice } from './Leave'
+import { BossSelect } from './Job'
 
-const FILTERS: { name: string; test: (p: TPerson) => boolean }[] = [
+const FILTERS: { name: string; test: (p: TPerson, s: State) => boolean }[] = [
   { name: 'Leaving', test: (p) => !!p.lastDay },
+  { name: 'On probation', test: (p, s) => standing(s, p).state === 'probation' },
+  { name: 'Confirmation due', test: (p, s) => standing(s, p).state === 'due' },
   { name: 'No bank account', test: missingBank },
   { name: 'Missing details', test: (p) => missingDetails(p).length > 0 },
   { name: 'Appraisal due', test: (p) => !!p.appraisalDue },
@@ -41,6 +44,9 @@ const useList = create<typeof NONE>()(() => NONE)
 /** Opens the table with one of its filters on. */
 export const showPeople = (filter: 'Missing details' | 'Appraisal due') => { useList.setState({ ...NONE, filter }); go('people') }
 
+const TABS = [{ key: '', name: 'Everyone' }, { key: 'reporting', name: 'Reporting' }]
+export const PeopleTabs = ({ at }: { at: string }) => <Tabs label="People" value={at} items={TABS} onChange={(k) => go('people', k)} />
+
 /** Below this there is no room for two columns. */
 const WIDE = '(min-width: 960px)'
 export const useWide = () => useSyncExternalStore((tell) => { const m = matchMedia(WIDE); m.addEventListener('change', tell); return () => m.removeEventListener('change', tell) }, () => matchMedia(WIDE).matches)
@@ -53,7 +59,7 @@ export function People() {
   const q = find.trim().toLowerCase()
   const test = FILTERS.find((f) => f.name === filter)?.test
   const shown = [...people].sort((a, b) => a.name.localeCompare(b.name))
-    .filter((p) => (!test || test(p)) && (!dept || p.department === dept) && (!branch || p.branch === branch) && `${p.name} ${p.id} ${p.role} ${p.department}`.toLowerCase().includes(q))
+    .filter((p) => (!test || test(p, s)) && (!dept || p.department === dept) && (!branch || p.branch === branch) && `${p.name} ${p.id} ${p.role} ${p.department}`.toLowerCase().includes(q))
   // Someone hidden by a filter is not exported by surprise.
   const chosen = shown.filter((p) => ticked.includes(p.id))
   const all = shown.length > 0 && chosen.length === shown.length
@@ -72,9 +78,10 @@ export function People() {
   return (
     <div className="stack">
       <PageHead title="People" text="">
-        {shown.length > 0 && <Button kind="white" icon={Download} onClick={() => { saveCsv(fileName(s.company.name, 'people'), peopleRows(chosen.length ? chosen : shown)); say(savedText('People')) }}>{chosen.length ? `Export ${chosen.length} chosen` : 'Export CSV'}</Button>}
+        {shown.length > 0 && <Button kind="white" icon={Download} onClick={() => { saveCsv(fileName(s.company.name, 'people'), peopleRows(s, chosen.length ? chosen : shown)); say(savedText('People')) }}>{chosen.length ? `Export ${chosen.length} chosen` : 'Export CSV'}</Button>}
         <AddPeople />
       </PageHead>
+      <PeopleTabs at="" />
       {people.length > 0 && <div className="counts">{stats.map((x) => <Card className="pad" key={x.name}><p>{x.name}</p><p className="key">{x.n}</p><p className="soft small">{x.note}</p></Card>)}</div>}
       <Joining />
       {!people.length ? !joiners.length && <p className="empty">Nobody here yet. Add your first person.</p> : (
@@ -83,21 +90,22 @@ export function People() {
             <div className="search"><Icon of={Search} /><input className="input" aria-label="Search people" placeholder="Name, ID or designation" value={find} onChange={(e) => useList.setState({ find: e.target.value })} /></div>
             {branches.length > 1 && <Choice label="Branch" value={branch} all="All branches" options={names(branches.map((b) => b.name))} onChange={(v) => useList.setState({ branch: v })} />}
             <Choice label="Department" value={dept} all="All departments" options={names(s.company.departments)} onChange={(v) => useList.setState({ dept: v })} />
-            <Choice label="Status" value={filter} all="All statuses" options={FILTERS.map((f) => ({ value: f.name, name: `${f.name} (${people.filter(f.test).length})` }))} onChange={(v) => useList.setState({ filter: v })} />
+            <Choice label="Status" value={filter} all="All statuses" options={FILTERS.map((f) => ({ value: f.name, name: `${f.name} (${people.filter((p) => f.test(p, s)).length})` }))} onChange={(v) => useList.setState({ filter: v })} />
             <span className="right soft num" aria-live="polite">{shown.length} of {people.length} shown</span>
             {(q || filter || dept || branch) && <Button icon={X} onClick={() => useList.setState(NONE)}>Clear</Button>}
           </div>
           <table>
             <thead><tr>
               <th className="tick"><label><input type="checkbox" aria-label="Choose everyone shown" checked={all} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && !all }} onChange={() => tick(all ? [] : shown.map((p) => p.id))} /></label></th>
-              <th>Employee</th><th className="wideonly">Role and department</th><th className="wideonly">Branch</th><th>Status</th><th className="wideonly"><span className="sr">Contact</span></th>
+              <th>Employee</th><th className="wideonly">Role and department</th>{branches.length > 1 && <th className="wideonly">Branch</th>}<th className="wideonly">Time here</th><th>Status</th><th className="wideonly"><span className="sr">Contact</span></th>
             </tr></thead>
             <tbody>{shown.map((p) => (
               <tr key={p.id} onClick={() => go('people', p.id)} className={ticked.includes(p.id) ? 'on' : ''}>
                 <td className="tick" onClick={(e) => e.stopPropagation()}><label><input type="checkbox" aria-label={`Choose ${p.name}`} checked={ticked.includes(p.id)} onChange={() => tick(ticked.includes(p.id) ? ticked.filter((x) => x !== p.id) : [...ticked, p.id])} /></label></td>
                 <th scope="row"><button className="pname" onClick={(e) => { e.stopPropagation(); go('people', p.id) }}><Avatar name={p.name} /><span><b>{p.name}</b><small><span className="wideonly">{p.id}</span><span className="slimonly">{p.role}</span></small></span></button></th>
                 <td className="wideonly">{p.role}<span className="soft">, {p.department}</span></td>
-                <td className="wideonly">{p.branch}</td>
+                {branches.length > 1 && <td className="wideonly">{p.branch}</td>}
+                <td className="wideonly here">{joinsLater(p) ? 'Not started' : tenure(p)}{!joinsLater(p) && <small className={standing(s, p).state}>{STANDING[standing(s, p).state]}</small>}</td>
                 <td>{statusOf(p)}</td>
                 <td className="wideonly acts" onClick={(e) => e.stopPropagation()}><Contact person={p} /></td>
               </tr>
@@ -132,7 +140,7 @@ export function Notes({ person: p }: { person: TPerson }) {
   return notes.map((n) => <p className={`pnote ${n.tone}`} key={n.text}><Icon of={n.tone === 'blue' ? CalendarClock : TriangleAlert} />{n.text}</p>)
 }
 
-const BLANK = { name: '', dob: '', mobile: '', role: '', department: '', branch: '', pan: '', aadhaar: '', pay: '', since: REAL ? TODAY : '2027-01-04' }
+const BLANK = { name: '', dob: '', mobile: '', role: '', department: '', branch: '', pan: '', aadhaar: '', pay: '', reportsTo: '', since: REAL ? TODAY : '2027-01-04' }
 
 function AddPeople() {
   const [view, setView] = useState<'form' | 'reading' | 'review' | 'done'>('form')
@@ -163,7 +171,7 @@ function OneOrMany({ onUpload, onDone }: { onUpload: () => void; onDone: () => v
     ]
     const first = bad.find(([, text]) => text)
     if (first) return m.fail(...first)
-    addPeople([{ name: f.name.trim(), role: f.role, department: f.department, branch: f.branch, pay, since: f.since, dob: f.dob, mobile: f.mobile, pan: normalise(f.pan), aadhaar: f.aadhaar }], 'First record.')
+    addPeople([{ name: f.name.trim(), role: f.role, department: f.department, branch: f.branch, pay, since: f.since, dob: f.dob, mobile: f.mobile, pan: normalise(f.pan), aadhaar: f.aadhaar, reportsTo: f.reportsTo }], 'First record.')
     onDone()
   }
   return (
@@ -186,6 +194,7 @@ function OneOrMany({ onUpload, onDone }: { onUpload: () => void; onDone: () => v
         <Select label="Designation" name="role" value={f.role} onChange={put('role')} placeholder="Choose" options={options(company.designations)} mistake={m.mistake} />
       </div>
       {branches.length > 1 && <Select label="Branch" name="branch" value={f.branch} onChange={put('branch')} options={options(branches.map((b) => b.name))} />}
+      <BossSelect value={f.reportsTo} onChange={put('reportsTo')} />
       <div className="two">
         <Field label="PAN" placeholder="ABCPE1234F" {...unique('pan')} />
         <Field label="Aadhaar" inputMode="numeric" placeholder="12 digits" {...unique('aadhaar')} />

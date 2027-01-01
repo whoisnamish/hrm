@@ -3,7 +3,7 @@ import { createClient, type User } from '@supabase/supabase-js'
 import { create } from 'zustand'
 import { openPeriod, REAL, indiaToday } from '@/clock'
 import { PERIOD, TODAY } from '@/data/seed'
-import { blank, newCompany, nextMonth, saveWith, useStore, type Hint, type JoinForm, type NewCompany, type Seller, type State } from '@/store'
+import { blank, newCompany, nextMonth, saveWith, useStore, type Hint, type JoinForm, type Line, type NewCompany, type Seller, type State } from '@/store'
 import { shiftMonth } from '@/lib/dates'
 import type { Doc, HistoryEntry, Joiner, LeaveRequest, Mark, PayResult, Person, Sale } from '@/types'
 import { say } from '@/ui/kit'
@@ -50,9 +50,9 @@ async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: T[
   }
 }
 
-type Settings = Pick<State, 'branches' | 'structure' | 'rules' | 'plannedRules' | 'leaveTypes' | 'hours' | 'payDay'> & { departments: string[]; designations: string[]; address: string; logo?: string; period: string }
+type Settings = Pick<State, 'branches' | 'structure' | 'rules' | 'plannedRules' | 'leaveTypes' | 'hours' | 'payDay' | 'probation'> & { departments: string[]; designations: string[]; address: string; logo?: string; period: string }
 const settingsOf = (s: State, period = PERIOD.key): Settings => ({
-  branches: s.branches, structure: s.structure, rules: s.rules, plannedRules: s.plannedRules, leaveTypes: s.leaveTypes, hours: s.hours, payDay: s.payDay,
+  branches: s.branches, structure: s.structure, rules: s.rules, plannedRules: s.plannedRules, leaveTypes: s.leaveTypes, hours: s.hours, payDay: s.payDay, probation: s.probation,
   departments: s.company.departments, designations: s.company.designations, address: s.company.address, logo: s.company.logo, period,
 })
 const privateOf = ({ company: { pan, tan, pfCode, esiCode }, otherPayments }: State) => ({ pan, tan, pfCode, esiCode, otherPayments })
@@ -87,7 +87,7 @@ async function fetchAll(user: User): Promise<Loaded | null> {
     return q.range(a, b) as unknown as PromiseLike<{ data: T[] | null; error: unknown }>
   })
   const none = Promise.resolve(null)
-  const [people, marks, requests, balances, slips, secret, month, history, joiners, members, sales, targets, documents, team] = await Promise.all([
+  const [people, marks, requests, balances, slips, secret, month, history, joiners, members, sales, targets, documents, team, line] = await Promise.all([
     table<{ id: string; data: Person }>('people', ['id']),
     all<{ person_id: string; day: string; data: Mark }>((a, b) => db.from('attendance').select('person_id, day, data').eq('company_id', company).gte('day', PERIOD.key + '-01').order('person_id').order('day').range(a, b)),
     table<{ id: number; person_id: string; state: LeaveRequest['state']; data: Omit<LeaveRequest, 'id' | 'person' | 'state'> }>('leave_requests', ['id']),
@@ -102,6 +102,7 @@ async function fetchAll(user: User): Promise<Loaded | null> {
     table<{ month: string; person_id: string; amount: number }>('sales_targets', ['month', 'person_id']),
     table<{ id: number; person_id: string | null; title: string; file: string; size: number; path: string; ask: boolean; added_at: string; agreed_at: string | null }>('documents', ['id']),
     hr ? [] : ok(db.rpc('sales_team')).then((t) => t as Seller[]),
+    hr ? null : ok(db.rpc('my_line')).then((l) => l as Line).catch((e) => { console.error(e); return null }), // Only names, so nobody is kept out without them.
   ])
   const s = blank()
   const by: Record<string, Record<string, PayResult>> = {}
@@ -126,7 +127,7 @@ async function fetchAll(user: User): Promise<Loaded | null> {
     joinCode: secret?.join_code ?? '',
     joiners: joiners.map((j) => ({ ...j.data, id: j.user_id, ...(j.note ? { note: j.note } : {}) })),
     history: history.map((h) => ({ title: '', remark: '', by: nameOf(h.person_id), when: dayInIndia(h.at), ...h.data, id: h.id, person: h.person_id })).reverse(),
-    team, targets: goals, sales: sales.map(({ person_id, ...x }) => ({ ...x, person: person_id })).reverse(),
+    team, line, targets: goals, sales: sales.map(({ person_id, ...x }) => ({ ...x, person: person_id })).reverse(),
     documents: documents.map(({ id, person_id, title, file, size, path, ask, added_at, agreed_at }): Doc => ({ id, person: person_id ?? '', title, file, size, path, ask, added: dayInIndia(added_at), ...(agreed_at ? { agreed: dayInIndia(agreed_at) } : {}) })).reverse(),
     logins: members.filter((m) => m.person_id).map((m) => ({ user: m.user_id, person: m.person_id!, role: m.role, name: m.name })),
     access: members.filter((m) => m.role === 'hr').sort((a, b) => Number(b.user_id === user.id) - Number(a.user_id === user.id)).map((m) => ({ name: m.name, role: roleOf(m), user: m.user_id })),

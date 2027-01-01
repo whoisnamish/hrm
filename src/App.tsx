@@ -14,6 +14,7 @@ import { Leave } from '@/screens/Leave'
 import { Month, MonthTop } from '@/screens/month/Month'
 import { People } from '@/screens/People'
 import { Person } from '@/screens/Person'
+import { Reporting } from '@/screens/Reporting'
 import { Sales } from '@/screens/Sales'
 import { Setup } from '@/screens/Setup'
 import { employee, joiner, joinersForHr, reset, sellers, sells, update, useStore, waitingForHr } from '@/store'
@@ -50,7 +51,7 @@ function Office() {
         { place: 'leave', name: 'Leave', icon: Palmtree, badge: leave, badgeText: `${leave} waiting` }, ...(selling ? [{ place: 'sales' as const, name: 'Sales', icon: Target }] : []), { place: 'setup', name: 'Setup', icon: Settings },
       ]}
     >
-      {route.place === 'month' ? <Month /> : route.place === 'attendance' ? <Attendance /> : route.place === 'people' ? (list ? <People /> : <Person id={route.part} />) : route.place === 'leave' ? <Leave /> : route.place === 'sales' ? <Sales /> : <Setup />}
+      {route.place === 'month' ? <Month /> : route.place === 'attendance' ? <Attendance /> : route.place === 'people' ? (list ? <People /> : route.part === 'reporting' ? <Reporting /> : <Person id={route.part} />) : route.place === 'leave' ? <Leave /> : route.place === 'sales' ? <Sales /> : <Setup />}
     </Frame>
   )
 }
