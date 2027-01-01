@@ -502,7 +502,17 @@ body:has(.paper-sheet) .sample { display: none; }
 .insight { flex-wrap: nowrap; align-items: center; padding-top: 16px; padding-bottom: 16px; }
 .insight .try { display: flex; gap: 8px; margin-top: 8px; color: var(--ink); }
 .insight .try .icon { flex: none; width: 18px; height: 18px; color: var(--amber); }
-.insightcard .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 32px; padding: 4px 24px 24px; }
+.insightcard .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; padding: 0 12px 12px; }
+.insightcard .three button { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; transition: transform 0.1s var(--out), background 0.15s; }
+@media (hover: hover) { .insightcard .three button:hover { background: #ffffffa6; } }
+.facts { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.facts .pad { padding: 20px 24px; }
+.facts .key { margin: 4px 0 6px; font-size: clamp(24px, 20px + 0.8vw, 30px); }
+.finding .tables { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1100px) { .finding .tables.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+.finding .money td.text { white-space: normal; min-width: 96px; }
+.finding .money td.text.long { min-width: 260px; }
+.finding .money .link { min-height: 44px; padding: 0; text-align: left; }
 @media (max-width: 960px) { .insightcard .three { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------- Setup ---------- */
@@ -725,7 +735,9 @@ body:has(.paper-sheet) .sample { display: none; }
   .stat { padding: 16px; }
   .stat .chip { display: none; }
   .stat .key { font-size: 26px; }
-  .share { grid-template-columns: 96px minmax(0, 1fr) 76px; gap: 12px; padding: 0 20px; }
+  .share { grid-template-columns: 116px minmax(0, 1fr) 76px; gap: 12px; padding: 0 20px; }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .facts .pad { padding: 16px; } .facts .key { font-size: 22px; }
+  .finding .money td.text.long { min-width: 220px; }
   .register .sheethead { padding: 16px; } .register .sheethead .grow { flex-basis: 100%; }
   .register .sheet .who { min-width: 128px; max-width: 128px; font-size: 14px; white-space: normal; }
   .register .sheet thead .who { padding: 0 8px 0 16px; }
