@@ -139,7 +139,7 @@ const Statuses = ({ value, onPick }: { value?: DayStatus; onPick: (k: DayStatus)
 
 const Key = ({ colour, children }: { colour: string; children: React.ReactNode }) => <span><i style={{ background: colour }} />{children}</span>
 
-function ByDay() {
+export function ByDay() {
   const s = useStore()
   const people = onPayroll(s)
   const branch = s.branches[0]!

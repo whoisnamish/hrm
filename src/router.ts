@@ -16,15 +16,17 @@ export type Step = (typeof STEPS)[number]
 export const MY_PLACES: MyPlace[] = ['my-home', 'my-sales', 'my-details']
 const PLACES: Place[] = ['month', 'attendance', 'people', 'leave', 'sales', 'setup', ...MY_PLACES]
 
+/** A department's name can be in the address, with spaces or a slash. */
+const plain = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
 const read = (hash: string): Route => {
-  const [place, part = '', extra = ''] = hash.replace(/^#\/?/, '').split('/')
+  const [place, part = '', extra = ''] = hash.replace(/^#\/?/, '').split('/').map(plain)
   // Attendance used to be the first step of the month. Old links still find it.
   if (place === 'month' && part === 'attendance') return { place: 'attendance', part: extra, extra: '' }
   // Leave, attendance and pay used to be the employee's own pages. They open from Home now.
   if (['my-leave', 'my-attendance', 'my-pay'].includes(place!)) return { place: 'my-home', part: place!.slice(3), extra: '' }
   return PLACES.includes(place as Place) ? { place: place as Place, part, extra } : { place: 'month', part: '', extra: '' }
 }
-const text = (r: Route) => '#/' + [r.place, r.part, r.extra].filter(Boolean).join('/')
+const text = (r: Route) => '#/' + [r.place, r.part, r.extra].filter(Boolean).map(encodeURIComponent).join('/')
 
 /** Forward goes right, back goes left. */
 const rank = (r: Route) =>

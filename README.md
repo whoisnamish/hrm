@@ -17,7 +17,7 @@ Then open the address it prints and sign in, or choose "Look around with made-up
 
 ## What it does
 
-- **This month:** what needs doing, what is coming up and what pay costs, then the steps of payroll. Insights points out patterns in attendance, pay, leave and people, worked out by plain rules in `src/insights.ts`.
+- **This month:** what needs doing, what is coming up and what pay costs, then the steps of payroll. Insights points out patterns in attendance, pay, leave and people, worked out by plain rules in `src/insights.ts`. Each one opens the numbers behind it, from `src/insight-detail.ts`.
 - **Attendance:** a register filled in by hand, half a month at a time, one square for each person and day. Arriving after the working hours start shows as late. Correcting an older day needs a reason. Payroll can be looked at any time, and locked once the month's attendance is locked.
 - **Payroll:** each salary split into basic, HRA and special allowance, with deductions. Payslips, a bank file and a PF and ESI file.
 - **People:** counts of what needs attention above a table of everyone, each opening a full record, and checks for wrong or repeated mobile, PAN, Aadhaar and UAN numbers. Education, previous work, joining and leaving. Each record shows how long someone has been there, whether their job is confirmed, and who they report to.
