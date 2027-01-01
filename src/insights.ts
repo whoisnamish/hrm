@@ -4,6 +4,7 @@ import { dayMonth, monthDays, monthsBetween, parse } from '@/lib/dates'
 import { count, first, rupees } from '@/lib/format'
 import type { Place } from '@/router'
 import { attendanceRate, balance, currentPay, explain, hasLeft, joinsLater, onPayroll, row, salary, total, type State } from '@/store'
+import type { DayStatus } from '@/types'
 
 export type InsightKind = 'act' | 'watch' | 'good'
 export interface Insight {
@@ -15,20 +16,24 @@ export interface Insight {
   why: string
   /** What to do about it, when there is something to do. */
   next?: string
+  /** Where something can be done about it. The numbers behind it are in insight-detail.ts. */
   to: [Place, string?]
 }
 
-const DAYNAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+export const DAYNAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const DAYS = monthDays(PERIOD.key)
-const AWAY = ['L', 'UL', 'UH', 'A']
+export const AWAY: DayStatus[] = ['L', 'UL', 'UH', 'A']
 const list = (l: string[]) => (l.length < 2 ? (l[0] ?? '') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`)
 const most = <T,>(l: T[], size: (x: T) => number) => l.reduce<T | undefined>((a, b) => (a === undefined || size(b) > size(a) ? b : a), undefined)
+
+/** Everyone working here today. */
+export const staff = (s: State) => s.people.filter((p) => !hasLeft(p) && !joinsLater(p))
 
 export function insights(s: State): Insight[] {
   const paid = onPayroll(s)
   if (!paid.length) return []
   const found: (Insight | false | undefined)[] = []
-  const here = s.people.filter((p) => !hasLeft(p) && !joinsLater(p))
+  const here = staff(s)
   const staying = here.filter((p) => !p.lastDay)
   const sheets = paid.map((p) => ({ p, days: row(s, p, DAYS) }))
   const teams = s.company.departments.map((name) => ({ name, all: here.filter((p) => p.department === name), left: staying.filter((p) => p.department === name) })).filter((t) => t.all.length)

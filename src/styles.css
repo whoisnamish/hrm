@@ -461,6 +461,30 @@ body:has(.paper-sheet) .sample { display: none; }
 .ptable td:nth-child(4), .pname { white-space: nowrap; }
 .ptable .acts { width: 80px; padding-right: 24px; text-align: right; }
 .slimonly { display: none; }
+.ptable .here { white-space: nowrap; }
+.ptable .here small { display: block; font-size: 13px; line-height: 18px; color: var(--soft); }
+.ptable .here .due { color: var(--amber); } .ptable .here .probation { color: var(--blue-ink); }
+/* Time here, confirmation, manager and team */
+.jobfacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); overflow: hidden; }
+.jobfacts > div { position: relative; display: grid; align-content: start; gap: 2px; padding: 20px 24px; box-shadow: -1px -1px 0 var(--line-soft); }
+.jobfacts span, .jobfacts small { color: var(--soft); font-size: 13px; line-height: 18px; }
+.jobfacts b { font-size: 17px; line-height: 24px; font-variant-numeric: tabular-nums; }
+.jobfacts .btn { position: absolute; right: 16px; top: 16px; }
+/* Who reports to whom */
+.charts { columns: 380px; column-gap: 16px; }
+.branching { padding: 12px 12px 16px; break-inside: avoid; margin-bottom: 16px; }
+.branching > .prow { background: var(--fill-soft); }
+.under { padding-left: 24px; }
+.under .under { padding-left: 20px; }
+.under li { position: relative; padding-left: 20px; }
+.under li::before { content: ''; position: absolute; left: 8px; top: 0; height: 30px; width: 14px; border: solid var(--line); border-width: 0 0 2px 2px; border-radius: 0 0 0 10px; }
+.under li:not(:last-child)::after { content: ''; position: absolute; left: 8px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+.loosenote { padding: 0 24px 8px; }
+.loose { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px; padding: 0 12px 16px; }
+.ticks { margin: 8px -8px 0; }
+.ticks input { width: 18px; height: 18px; accent-color: var(--blue); flex: none; }
+.ticks small { display: block; font-size: 13px; line-height: 18px; font-weight: 400; color: var(--soft); }
+.formend.stay { position: sticky; bottom: -28px; margin: 8px -28px -28px; padding: 16px 28px 28px; background: linear-gradient(#fff0, #fff 16px); }
 /* No scroll bars. The fade at the bottom says there is more. */
 .pview, .lists .rows, .waitside .rows, .register.full .sheetwrap { scrollbar-width: none; mask: linear-gradient(#000 calc(100% - 28px), #0000); -webkit-mask: linear-gradient(#000 calc(100% - 28px), #0000); }
 .pview::-webkit-scrollbar, .register .sheetwrap::-webkit-scrollbar, .lists .rows::-webkit-scrollbar, .waitside .rows::-webkit-scrollbar { display: none; }
@@ -500,9 +524,20 @@ body:has(.paper-sheet) .sample { display: none; }
 .insights .good { grid-column: 1 / -1; }
 @media (min-width: 960px) { .insights .good .rows { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; } .insights .good .row + .row { box-shadow: inset 1px 0 0 var(--line-soft); } }
 .insight { flex-wrap: nowrap; align-items: center; padding-top: 16px; padding-bottom: 16px; }
-.insight .try { display: flex; gap: 8px; margin-top: 8px; color: var(--ink); }
-.insight .try .icon { flex: none; width: 18px; height: 18px; color: var(--amber); }
-.insightcard .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 32px; padding: 4px 24px 24px; }
+.insightcard .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; padding: 0 12px 12px; }
+.insightcard .three button { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; transition: transform 0.1s var(--out), background 0.15s; }
+@media (hover: hover) { .insightcard .three button:hover { background: #ffffffa6; } }
+.facts { display: grid; gap: 16px 24px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); padding: 20px 24px; }
+.facts .key { margin: 2px 0 4px; font-size: clamp(22px, 19px + 0.6vw, 28px); }
+.finding .try { display: flex; gap: 10px; padding: 14px 24px; box-shadow: inset 0 1px 0 var(--line-soft); }
+.finding .try .icon { color: var(--amber); }
+.finding .how { padding: 4px 24px; }
+.showall { display: flex; justify-content: center; padding: 8px 24px 20px; }
+.finding .tables { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1100px) { .finding .tables.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+.finding .money td.text { white-space: normal; min-width: 96px; }
+.finding .money td.text.long { min-width: 260px; }
+.finding .money .link { min-height: 44px; padding: 0; text-align: left; }
 @media (max-width: 960px) { .insightcard .three { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------- Setup ---------- */
@@ -730,12 +765,17 @@ body:has(.paper-sheet) .sample { display: none; }
   .stat { padding: 16px; }
   .stat .chip { display: none; }
   .stat .key { font-size: 26px; }
-  .share { grid-template-columns: 96px minmax(0, 1fr) 76px; gap: 12px; padding: 0 20px; }
+  .share { grid-template-columns: 116px minmax(0, 1fr) 76px; gap: 12px; padding: 0 20px; }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 16px 20px; } .finding .try { padding: 14px 20px; } .finding .how { padding: 4px 0; }
+  .finding .money td.text.long { min-width: 220px; }
   .register .sheethead { padding: 16px; } .register .sheethead .grow { flex-basis: 100%; }
   .register .sheet .who { min-width: 128px; max-width: 128px; font-size: 14px; white-space: normal; }
   .register .sheet thead .who { padding: 0 8px 0 16px; }
   .halves, .thirds { grid-template-columns: minmax(0, 1fr); }
   .pagehead { flex-wrap: wrap; }
+  .under, .under .under { padding-left: 8px; }
+  .jobfacts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .jobfacts > div { padding: 16px; } .jobfacts .btn { right: 8px; top: 8px; }
+  .formend.stay { margin: 8px -20px -28px; padding: 16px 20px 28px; }
   .pagehead > .actions { margin: 0; width: 100%; }
   .pagehead > .actions .btn { flex: 1; }
   .track { margin-bottom: 20px; padding: 6px; }

@@ -1,4 +1,4 @@
-import { Files, ArrowLeft, Briefcase, Building2, CalendarHeart, Check, ChevronRight, Clock3, Landmark, MapPin, Minus, Network, Palmtree, PieChart, Plus, ShieldCheck, Stethoscope, Trash2, Umbrella, X, type LucideIcon } from 'lucide-react'
+import { Files, ArrowLeft, Briefcase, Building2, CalendarHeart, Check, ChevronRight, Clock3, Hourglass, Landmark, MapPin, Minus, Network, Palmtree, PieChart, Plus, ShieldCheck, Stethoscope, Trash2, Umbrella, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { DEFAULT_RULES, PERIOD, STATES } from '@/data/seed'
@@ -33,6 +33,7 @@ const GROUPS: { name: string; parts: { key: string; name: string; icon: LucideIc
   ] },
   { name: 'Time and access', parts: [
     { key: 'hours', name: 'Working hours', icon: Clock3, view: Hours },
+    { key: 'probation', name: 'Probation', icon: Hourglass, view: Probation },
     { key: 'leave-types', name: 'Leave types', icon: Palmtree, n: (s) => s.leaveTypes.length, view: LeaveTypes },
     { key: 'holidays', name: 'Holiday calendar', icon: CalendarHeart, view: Holidays },
     { key: 'access', name: 'Roles and access', icon: ShieldCheck, n: (s) => s.access.length, view: Access },
@@ -207,6 +208,19 @@ function Hours() {
       </div>
       <Select label="Late after" name="grace" value={String(h.grace)} onChange={(v) => put({ grace: Number(v) })} options={[0, 5, 10, 15, 30].map((n) => ({ value: String(n), name: n ? `${n} minutes` : 'Straight away' }))} />
       <div className="settile" style={{ marginTop: 24 }}><span className="soft">A day at work</span><span className="key">{long} hours</span><span className="soft small">Anyone who arrives after {time(start! + h.grace)} shows as late under Check-in today. Being late doesn’t change pay.</span></div>
+    </Card>
+  )
+}
+
+function Probation() {
+  const probation = useStore((s) => s.probation)
+  return (
+    <Card className="pad">
+      <CardHead icon={Hourglass} title="Probation" />
+      <div style={{ marginTop: -16 }}>
+        <Select label="How long it lasts" name="probation" value={String(probation)} onChange={(v) => update((s) => { s.probation = Number(v) })} options={[0, 1, 2, 3, 6, 9, 12].map((n) => ({ value: String(n), name: n ? count(n, 'month') : 'No probation' }))} />
+      </div>
+      <p className="calc">{probation ? 'Counted from the joining date. When it is over, their record shows that confirmation is due until you confirm them or give them longer.' : 'Everyone counts as confirmed from their first day.'}</p>
     </Card>
   )
 }

@@ -1,16 +1,17 @@
-import { ArrowLeft, ArrowRightLeft, BadgeCheck, Banknote, Briefcase, ChevronRight, DoorOpen, History, IdCard, KeyRound, Landmark, LogIn, Mail, Pencil, Phone, TrendingUp, Undo2, UserRoundPen, Wallet, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ArrowRightLeft, BadgeCheck, Banknote, Briefcase, ChevronRight, DoorOpen, History, IdCard, Hourglass, KeyRound, Landmark, LogIn, Network, Mail, Pencil, Phone, TrendingUp, Undo2, UserRoundPen, Wallet, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Ring } from '@/charts/charts'
 import { PERIOD, TODAY } from '@/data/seed'
 import { checkDetails, checkEmail, checkIfsc, checkUnique, clean, NO_UAN } from '@/lib/checks'
-import { addDays, ageOn, dayMonth, fullDate } from '@/lib/dates'
+import { addDays, addMonths, ageOn, dayMonth, fullDate } from '@/lib/dates'
 import { groups, mask, mobileText, normalise, parseMoney, rupees } from '@/lib/format'
 import { go, useRoute } from '@/router'
-import { canWithdraw, currentPay, finalPaid, giveAdvance, joinsLater, recordChange, resetLogin, saveDetails, useStore, type Change } from '@/store'
+import { canWithdraw, currentPay, finalPaid, giveAdvance, lineOf, recordChange, resetLogin, saveDetails, standing, useStore, type Change } from '@/store'
 import type { Details, Person as TPerson } from '@/types'
 import { DateField } from '@/ui/calendar'
 import { Avatar, Button, Card, CardHead, Chip, Field, Form, Icon, Pair, Pop, say, Select, Switch, Tag, useMistake } from '@/ui/kit'
-import { Notes, tenure } from './People'
+import { Notes } from './People'
+import { JobFacts, StandingTag } from './Job'
 import { DocumentsCard } from './Documents'
 import { FirstLogin } from './FirstLogin'
 import { EducationCard, WorkCard } from './PersonLists'
@@ -30,13 +31,14 @@ export function Person({ id }: { id: string }) {
       <Card className="iris profile">
         <Avatar name={p.name} size="l" />
         <div className="grow">
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}><h1 tabIndex={-1}>{p.name}</h1></div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}><h1 tabIndex={-1}>{p.name}</h1><StandingTag person={p} /></div>
           <p className="soft">{p.role}, {p.department}. {p.id}</p>
           <div className="contact"><span><Icon of={Phone} />{mobileText(p.details.mobile)}</span>{p.details.email && <span><Icon of={Mail} />{p.details.email}</span>}</div>
         </div>
         <RecordChange person={p} />
       </Card>
       <Notes person={p} />
+      <JobFacts person={p} line={lineOf(s, p)} onLine={() => go('people', 'reporting', p.id)} />
       {/* In one column, history and the advance come after the cards on the right. */}
       <div className="facing">
         <div className="facingin">
@@ -70,7 +72,7 @@ export function Person({ id }: { id: string }) {
             <Card className="deep pad">
               <div className="cardhead"><span className="chip glass"><Icon of={Briefcase} /></span><h3>Monthly pay</h3></div>
               <p className="key">{rupees(currentPay(p))}</p>
-              <p className="soft small" style={{ marginTop: 8 }}>{p.payLater ? `${rupees(p.payLater.pay)} from ${dayMonth(p.payLater.from)}` : p.raise ? `Was ${rupees(p.pay)} until ${p.raise.fromDay - 1} ${PERIOD.name}` : joinsLater(p) ? `Joins ${fullDate(p.since)}` : `Joined ${fullDate(p.since)}. ${tenure(p)}`}</p>
+              <p className="soft small" style={{ marginTop: 8 }}>{p.payLater ? `${rupees(p.payLater.pay)} from ${dayMonth(p.payLater.from)}` : p.raise ? `Was ${rupees(p.pay)} until ${p.raise.fromDay - 1} ${PERIOD.name}` : 'Before deductions'}</p>
               {s.branches.length > 1 && <p className="soft small" style={{ marginTop: 16 }}>{p.branch}</p>}
             </Card>
             <WorkCard person={p} />
@@ -88,7 +90,7 @@ export function Person({ id }: { id: string }) {
 }
 
 const iconFor = (t: string): LucideIcon =>
-  /^Raise|^Yearly/.test(t) ? TrendingUp : /^Promo/.test(t) ? BadgeCheck : /^Confirmed/.test(t) ? BadgeCheck : /^Transfer/.test(t) ? ArrowRightLeft : /^Resignation withdrawn/.test(t) ? Undo2 : /^Resignation/.test(t) ? DoorOpen : /^Joined/.test(t) ? LogIn : /^Advance/.test(t) ? Wallet : /^Login/.test(t) ? KeyRound : /bank|IFSC/.test(t) ? Landmark : UserRoundPen
+  /^Reports/.test(t) ? Network : /^Longer/.test(t) ? Hourglass : /^Raise|^Yearly/.test(t) ? TrendingUp : /^Promo/.test(t) ? BadgeCheck : /^Confirmed/.test(t) ? BadgeCheck : /^Transfer/.test(t) ? ArrowRightLeft : /^Resignation withdrawn/.test(t) ? Undo2 : /^Resignation/.test(t) ? DoorOpen : /^Joined/.test(t) ? LogIn : /^Advance/.test(t) ? Wallet : /^Login/.test(t) ? KeyRound : /bank|IFSC/.test(t) ? Landmark : UserRoundPen
 
 function EditDetails({ person: p, toBank, onCancel, onSaved }: { person: TPerson; toBank: boolean; onCancel: () => void; onSaved: () => void }) {
   const people = useStore((s) => s.people)
@@ -116,7 +118,7 @@ function EditDetails({ person: p, toBank, onCancel, onSaved }: { person: TPerson
 
 const KINDS: { kind: Change['kind']; name: string; icon: LucideIcon }[] = [
   { kind: 'raise', name: 'Raise', icon: TrendingUp }, { kind: 'confirmation', name: 'Confirmation', icon: BadgeCheck }, { kind: 'promotion', name: 'Promotion', icon: Briefcase },
-  { kind: 'transfer', name: 'Transfer', icon: ArrowRightLeft }, { kind: 'exit', name: 'Resignation or exit', icon: DoorOpen }, { kind: 'withdraw', name: 'Withdraw resignation', icon: Undo2 },
+  { kind: 'probation', name: 'Longer probation', icon: Hourglass }, { kind: 'transfer', name: 'Transfer', icon: ArrowRightLeft }, { kind: 'exit', name: 'Resignation or exit', icon: DoorOpen }, { kind: 'withdraw', name: 'Withdraw resignation', icon: Undo2 },
 ]
 
 function RecordChange({ person: p }: { person: TPerson }) {
@@ -125,18 +127,22 @@ function RecordChange({ person: p }: { person: TPerson }) {
   const [f, set] = useState({ pay: '', role: '', branch: '', department: '', date: TODAY, remark: '' })
   const m = useMistake()
   const { departments, designations } = s.company
-  const kinds = KINDS.filter((k) => (k.kind !== 'transfer' || s.branches.length > 1 || departments.length > 1) && (k.kind !== 'exit' || !p.lastDay) && (k.kind !== 'withdraw' || canWithdraw(s, p)))
+  const now = standing(s, p)
+  const open = now.state !== 'confirmed' && !p.confirmed
+  const kinds = KINDS.filter((k) => (k.kind !== 'transfer' || s.branches.length > 1 || departments.length > 1) && (!['confirmation', 'probation'].includes(k.kind) || open) && (k.kind !== 'exit' || !p.lastDay) && (k.kind !== 'withdraw' || canWithdraw(s, p)))
   const current = KINDS.find((k) => k.kind === kind)
-  const choose = (k: Change['kind']) => { setKind(k); set({ pay: '', role: '', branch: p.branch, department: p.department, date: k === 'exit' ? addDays(TODAY, 14) : TODAY, remark: '' }) }
+  const choose = (k: Change['kind']) => { setKind(k); set({ pay: '', role: '', branch: p.branch, department: p.department, date: k === 'exit' ? addDays(TODAY, 14) : k === 'probation' ? addMonths(now.date > TODAY ? now.date : TODAY, 3) : TODAY, remark: '' }) }
   const send = (close: () => void) => {
     const pay = parseMoney(f.pay)
     if (kind === 'promotion' && !f.role) return m.fail('role', 'Choose the new designation.')
     if (kind === 'transfer' && f.branch === p.branch && f.department === p.department) return m.fail('department', 'Choose a different department or branch.')
     if ((kind === 'raise' || (kind === 'promotion' && f.pay.trim())) && !pay) return m.fail('pay', 'Enter the new pay, such as 34,000 or 34k.')
+    if (kind === 'confirmation' && f.date < p.since) return m.fail('date', `Choose ${fullDate(p.since)}, when they joined, or later.`)
+    if (kind === 'probation' && f.date <= (now.date > TODAY ? now.date : TODAY)) return m.fail('date', `Choose a day after ${fullDate(now.date > TODAY ? now.date : TODAY)}.`)
     if (kind === 'exit' && f.date < TODAY) return m.fail('date', 'Choose today or a later day.')
     if (kind === 'withdraw' && f.date > p.lastDay!) return m.fail('date', `Choose a day up to ${dayMonth(p.lastDay!)}, their last day.`)
     if (!f.remark.trim()) return m.fail('remark', 'Add a remark, so the history explains itself.')
-    const c: Change = kind === 'raise' ? { kind, pay } : kind === 'promotion' ? { kind, role: f.role, pay: pay || undefined } : kind === 'transfer' ? { kind, branch: f.branch, department: f.department } : { kind: kind as 'confirmation' | 'exit' | 'withdraw' }
+    const c: Change = kind === 'raise' ? { kind, pay } : kind === 'promotion' ? { kind, role: f.role, pay: pay || undefined } : kind === 'transfer' ? { kind, branch: f.branch, department: f.department } : { kind: kind as 'confirmation' | 'probation' | 'exit' | 'withdraw' }
     close()
     recordChange(p.id, c, f.date, f.remark.trim())
     say('Recorded')
@@ -152,7 +158,7 @@ function RecordChange({ person: p }: { person: TPerson }) {
             {(kind === 'raise' || kind === 'promotion') && <Field label={kind === 'raise' ? 'New monthly pay' : 'New monthly pay, if it changes'} name="pay" value={f.pay} onChange={(pay) => set({ ...f, pay })} inputMode="decimal" placeholder={(currentPay(p) + 2000).toLocaleString('en-IN')} mistake={m.mistake} autoFocus={kind === 'raise'} />}
             {kind === 'transfer' && <Select label="Department" name="department" value={f.department} onChange={(department) => set({ ...f, department })} options={departments.map((d) => ({ value: d, name: d }))} mistake={m.mistake} />}
             {kind === 'transfer' && s.branches.length > 1 && <Select label="Branch" name="branch" value={f.branch} onChange={(branch) => set({ ...f, branch })} options={s.branches.map((b) => ({ value: b.name, name: b.name }))} />}
-            <DateField label={kind === 'exit' ? 'Last working day' : kind === 'withdraw' ? 'Withdrawn on' : 'From'} name="date" value={f.date} onChange={(date) => set({ ...f, date })} mistake={m.mistake} />
+            <DateField label={kind === 'exit' ? 'Last working day' : kind === 'withdraw' ? 'Withdrawn on' : kind === 'probation' ? 'Probation until' : 'From'} name="date" value={f.date} onChange={(date) => set({ ...f, date })} mistake={m.mistake} />
             <Field label="Remark" name="remark" value={f.remark} onChange={(remark) => set({ ...f, remark })} placeholder={kind === 'withdraw' ? 'Why they are staying' : 'Kept in the history'} mistake={m.mistake} />
           </div>
           <div className="formend"><Button kind="dark" type="submit">Save</Button></div>

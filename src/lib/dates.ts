@@ -45,6 +45,12 @@ export const monthDays = (key: string) => {
 export const shiftMonth = (key: string, n: number) =>
   new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 7)
 
+/** The same day some months later, or the last day of a shorter month. */
+export const addMonths = (s: string, n: number) => {
+  const month = shiftMonth(s.slice(0, 7), n), last = monthDays(month).at(-1)!
+  return s.slice(8) > last.slice(8) ? last : `${month}-${s.slice(8)}`
+}
+
 /** Whole months from one date to another. */
 export const monthsBetween = (a: string, b: string) =>
   (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7)) - (dayOf(b) < dayOf(a) ? 1 : 0)

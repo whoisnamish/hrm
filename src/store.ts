@@ -4,9 +4,9 @@ import { persist } from 'zustand/middleware'
 import { REAL } from '@/clock'
 import {
   DEFAULT_RULES, DEFAULT_STRUCTURE, DEPARTMENTS, DESIGNATIONS, EMPLOYEE_ID, HR_ID, HR_NAME, EARLIER_MONTHS, JOIN_CODE, OWNER_NAME, PERIOD, TODAY,
-  seedAttendance, seedBalances, seedBranches, seedExtras, seedHistory, seedJoiners, seedDocuments, seedLeaveTypes, seedPeople, seedRequests, seedSales, seedTargets,
+  seedAttendance, seedBalances, seedBranches, seedExtras, seedHistory, seedJoiners, seedDocuments, seedLeaveTypes, seedPeople, seedRequests, seedSales, seedTargets, seedConfirmed, seedManager,
 } from '@/data/seed'
-import { dayMonth, dayOf, isOff, leaveSize, monthDays, shiftMonth, spanText, workingDays } from '@/lib/dates'
+import { addMonths, dayMonth, dayOf, isOff, leaveSize, monthDays, shiftMonth, spanText, workingDays } from '@/lib/dates'
 import { checkDetails, NO_UAN } from '@/lib/checks'
 import { count, normalise, rupees } from '@/lib/format'
 import { calculateFinalPay, calculatePay } from '@/payroll/engine'
@@ -22,6 +22,8 @@ interface PlannedRule { rate: number; limit: number; from: string }
 const NO_DETAILS = { address: '', pan: '', tan: '', pfCode: '', esiCode: '', /** A small square picture, as a data address. */ logo: '' }
 
 export interface Seller { id: string; name: string; role: string }
+/** Who someone reports to, and who reports to them. */
+export interface Line { manager: Seller | null; team: Seller[] }
 
 export const seed = () => ({
   signedIn: true,
@@ -63,6 +65,8 @@ export const seed = () => ({
   hours: { start: '09:30', end: '18:30', grace: 10 },
   /** Day of the next month by which salaries are paid. */
   payDay: 7,
+  /** Months before a new person's job is confirmed. Zero when there is no probation. */
+  probation: 6,
   access: [{ name: HR_NAME, role: 'HR manager' }, { name: OWNER_NAME, role: 'Owner' }] as { name: string; role: string; user?: string }[],
   // Only for a real company
   /** Payslips of months already locked, by month and employee ID. */
@@ -71,6 +75,8 @@ export const seed = () => ({
   logins: [] as { user: string; person: string; role: string; name: string }[],
   /** The team as an employee in Sales sees it: names only. HR sees the people themselves. */
   team: [] as Seller[],
+  /** The employee's own manager and team, names only. Empty in the sample, which works it out. */
+  line: null as Line | null,
   // Sales and documents
   /** Sales targets, by month and employee ID. */
   targets: seedTargets(),
@@ -83,7 +89,9 @@ export type State = ReturnType<typeof seed>
 /** Versions 3 and 4 only added to the one before, so what people tried out stays. */
 const NONE_YET = { targets: {}, sales: [], documents: [] }
 export const migrate = (old: unknown, version: number): State => {
-  const was = old as State
+  let was = old as State
+  // The sample's people got a manager and a confirmation in version 6.
+  if (version >= 2 && version < 6 && was.sample) was = { ...was, people: was.people.map((p) => ({ ...p, reportsTo: seedManager(p.name), confirmed: seedConfirmed(p.since) })) }
   if (version < 2) return seed()
   const company = { ...NO_DETAILS, ...was.company }
   if (version >= 3) return { ...seed(), ...(was.sample ? {} : NONE_YET), ...was, company }
@@ -104,7 +112,7 @@ export const blank = (): State => ({
 })
 // Real people's details stay out of the browser's storage. They come from the database each time.
 const nowhere = { storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } }
-export const useStore = create<State>()(persist(() => (REAL ? blank() : seed()), { name: 'hrm-sample', version: 5, migrate, ...(REAL ? nowhere : {}) }))
+export const useStore = create<State>()(persist(() => (REAL ? blank() : seed()), { name: 'hrm-sample', version: 6, migrate, ...(REAL ? nowhere : {}) }))
 
 /** What a change was, when the difference alone doesn't say it. */
 export type Hint = { joined: string; as: string }
@@ -274,6 +282,7 @@ export function explain(s: State, p: Person): Look {
   if (m.incentive) reasons.push(`Incentive of ${rupees(m.incentive)}.`)
   if (m.arrears) reasons.push(`Arrears of ${rupees(m.arrears)}.`)
   if (m.reimbursement) reasons.push(`Reimbursement of ${rupees(m.reimbursement)}.`)
+  if (m.overpaid) reasons.push(`Paid too much earlier, so ${rupees(m.overpaid)} is taken back.`)
   if (m.recovery && m.deductionShare <= 0.5) reasons.push(`Advance recovery of ${rupees(m.recovery)}.`)
   return { person: p, pay: m, last, diff: last ? m.net - last.net : null, reasons, problems }
 }
@@ -453,6 +462,7 @@ export type Change =
   | { kind: 'raise'; pay: number }
   | { kind: 'promotion'; role: string; pay?: number }
   | { kind: 'confirmation' }
+  | { kind: 'probation' }
   | { kind: 'transfer'; branch: string; department: string }
   | { kind: 'exit' }
   | { kind: 'withdraw' }
@@ -465,8 +475,10 @@ export const canWithdraw = (s: State, p: Person) => !!p.lastDay && !hasLeft(p) &
 export const recordChange = (id: string, c: Change, date: string, remark: string) =>
   change((s) => {
     const p = person(s, id)
-    let title = { raise: 'Raise', promotion: 'Promotion', confirmation: 'Confirmed', transfer: 'Transfer', exit: 'Resignation or exit', withdraw: 'Resignation withdrawn' }[c.kind]
+    let title = { raise: 'Raise', promotion: 'Promotion', confirmation: 'Confirmed', probation: 'Longer probation', transfer: 'Transfer', exit: 'Resignation or exit', withdraw: 'Resignation withdrawn' }[c.kind]
     const pay = 'pay' in c ? c.pay : undefined
+    if (c.kind === 'confirmation') p.confirmed = date
+    if (c.kind === 'probation') p.probationTo = date
     if (c.kind === 'promotion') { p.role = c.role; title += ' to ' + c.role }
     if (c.kind === 'transfer') {
       title += ' to ' + [c.department !== p.department && c.department, c.branch !== p.branch && c.branch].filter(Boolean).join(', ')
@@ -490,7 +502,7 @@ export const recordChange = (id: string, c: Change, date: string, remark: string
         if (date < TODAY) title += `, difference paid in ${PERIOD.next}`
       }
     }
-    log(s, id, title, `${c.kind === 'exit' ? 'Last day' : c.kind === 'withdraw' ? 'On' : 'From'} ${dayMonth(date)}. ${remark}`)
+    log(s, id, title, `${c.kind === 'exit' ? 'Last day' : c.kind === 'withdraw' ? 'On' : c.kind === 'probation' ? 'Until' : 'From'} ${dayMonth(date)}. ${remark}`)
   })
 export const giveAdvance = (id: string, amount: number, monthly: number) =>
   change((s) => {
@@ -509,7 +521,7 @@ export const firstPassword = () => {
 }
 export const resetLogin = (id: string) => change((s) => log(s, id, 'Login reset', 'New first password given.'))
 
-export type NewPerson = { name: string; role: string; department: string; branch?: string; pay: number; since: string; dob: string; mobile: string; pan: string; aadhaar: string }
+export type NewPerson = { name: string; role: string; department: string; branch?: string; pay: number; since: string; dob: string; mobile: string; pan: string; aadhaar: string; reportsTo?: string }
 export const addPeople = (list: NewPerson[], from: string) => {
   let ids: string[] = []
   change((s) => {
@@ -524,12 +536,66 @@ function add(s: State, n: NewPerson, from: string, more: Partial<Details> = {}):
   s.people.push({
     id, name: n.name, role: n.role, department: n.department, pay: n.pay, since: n.since, branch: n.branch ?? s.branches[0]!.name,
     details: { dob: n.dob, mobile: n.mobile, email: '', pan: n.pan, aadhaar: n.aadhaar, uan: '', account: '', ifsc: '', ...more },
-    education: [], work: [],
+    education: [], work: [], ...(n.reportsTo ? { reportsTo: n.reportsTo } : {}),
   })
   s.balances[id] = {}
   s.attendance[id] = {}
   log(s, id, `Joined at ${rupees(n.pay)} a month`, from)
   return id
+}
+
+// ---- Who reports to whom
+
+/** Everyone who has a place in the company now, or has one waiting. */
+export const placed = (s: State) => s.people.filter((p) => !hasLeft(p)).sort((a, b) => a.name.localeCompare(b.name))
+/** Nobody reports to someone who has left, so their team shows up as needing a new manager. */
+export const managerOf = (s: State, p: Person) => { const m = s.people.find((x) => x.id === p.reportsTo); return m && !hasLeft(m) ? m : undefined }
+export const teamOf = (s: State, id: string) => placed(s).filter((p) => p.reportsTo === id)
+/** An employee can't read other records, so the database sends them just these names. */
+export const lineOf = (s: State, p: Person): Line => s.line ?? { manager: managerOf(s, p) ?? null, team: teamOf(s, p.id) }
+
+export interface Branching { person: Person; team: Branching[] }
+/** The chart, from the top down, and everyone who isn't in it yet. */
+export function chart(s: State): { tops: Branching[]; loose: Person[] } {
+  const all = placed(s), seen = new Set<string>()
+  const grow = (person: Person): Branching => { seen.add(person.id); return { person, team: teamOf(s, person.id).filter((p) => !seen.has(p.id)).map(grow) } }
+  const tops = all.filter((p) => !managerOf(s, p) && teamOf(s, p.id).length).map(grow)
+  return { tops, loose: all.filter((p) => !seen.has(p.id)) }
+}
+
+/** Saves who someone reports to and who reports to them. Gives back what is wrong, or nothing. */
+export function setLine(id: string, to: string, team: string[]): string {
+  const s = useStore.getState()
+  const next = new Map(placed(s).map((p) => [p.id, p.id === id ? to : team.includes(p.id) ? id : p.reportsTo === id ? '' : (managerOf(s, p)?.id ?? '')]))
+  for (const start of [id, ...team]) {
+    const seen = new Set([start])
+    for (let at = next.get(start); at; at = next.get(at)) {
+      if (seen.has(at)) return `${person(s, id).name} would be above and below the same person. Choose someone else.`
+      seen.add(at)
+    }
+  }
+  change((d) => {
+    for (const p of d.people) {
+      const now = next.get(p.id)
+      if (now === undefined || now === (p.reportsTo ?? '')) continue
+      const was = d.people.find((x) => x.id === p.reportsTo)
+      if (now) p.reportsTo = now
+      else delete p.reportsTo
+      log(d, p.id, now ? `Reports to ${person(d, now).name}` : 'Reports to nobody', was ? `Before, to ${was.name}.` : 'Nobody was chosen before.')
+    }
+  })
+  return ''
+}
+
+/** Where someone stands: on probation, past it with nobody having confirmed them, or confirmed. */
+export type Standing = { state: 'later' | 'probation' | 'due' | 'confirmed' | 'left'; date: string }
+export function standing(s: State, p: Person): Standing {
+  const end = p.confirmed ?? p.probationTo ?? (s.probation ? addMonths(p.since, s.probation) : p.since)
+  const sure = !!p.confirmed || (!p.probationTo && !s.probation)
+  if (joinsLater(p)) return { state: 'later', date: end }
+  if (sure && end <= TODAY) return { state: 'confirmed', date: end }
+  if (hasLeft(p)) return { state: 'left', date: end }
+  return { state: end > TODAY ? 'probation' : 'due', date: end }
 }
 
 // ---- Joining with the company code
@@ -553,7 +619,7 @@ export const sendJoin = (f: JoinForm, id?: string) =>
 export const sendBack = (id: string, note: string) => change((s) => { const j = s.joiners.find((x) => x.id === id); if (j) j.note = note })
 export const removeJoiner = (id: string) => change((s) => void (s.joiners = s.joiners.filter((j) => j.id !== id)))
 
-export type Terms = Pick<Person, 'role' | 'department' | 'branch' | 'since' | 'pay'>
+export type Terms = Pick<Person, 'role' | 'department' | 'branch' | 'since' | 'pay' | 'reportsTo'>
 /** Someone may have been added since they sent it, so the numbers are checked again. */
 export const joinProblem = (s: State, j: Joiner, since: string) => checkDetails(j.details, s.people, TODAY, since)?.text ?? ''
 /** Gives them an employee ID and pay. Without this they have no access to anything. */

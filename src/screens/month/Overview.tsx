@@ -9,7 +9,7 @@ import {
 } from '@/store'
 import { Button, Card, CardHead, Chip, Icon, PageHead, Tag } from '@/ui/kit'
 import { showPeople } from '../People'
-import { InsightsCard } from './Insights'
+import { InsightsCard, Why } from './Insights'
 
 const SOON = 45
 
@@ -100,10 +100,10 @@ export function Overview() {
       </div>
       {people.length > 0 && <div className={months.length ? 'halves' : ''}>
         <Card style={{ paddingBottom: 16 }}>
-          <CardHead icon={PieChart} title="Pay by department" />
+          <CardHead icon={PieChart} title="Pay by department"><Why of={['biggest-team']} /></CardHead>
           {teams.map((t) => <div className="share" key={t.name}><span>{t.name} <span className="soft small num">{t.n}</span></span><span className="meter" aria-hidden><i style={{ width: `${(t.cost / most) * 100}%` }} /></span><b className="num">{rupees(t.cost)}</b></div>)}
         </Card>
-        {months.length > 0 && <Card><CardHead icon={TrendingUp} title="Pay over the last months" /><div style={{ padding: '8px 24px 20px' }}><Trend height={290} points={months.map((m) => { const name = MONTHS[Number(m.month.slice(5)) - 1]!; return { label: name.slice(0, 3), name, value: m.net, note: `${m.people} people` } })} /></div></Card>}
+        {months.length > 0 && <Card><CardHead icon={TrendingUp} title="Pay over the last months"><Why of={['pay-year', 'pay-change']} /></CardHead><div style={{ padding: '8px 24px 20px' }}><Trend height={290} points={months.map((m) => { const name = MONTHS[Number(m.month.slice(5)) - 1]!; return { label: name.slice(0, 3), name, value: m.net, note: `${m.people} people` } })} /></div></Card>}
       </div>}
     </div>
   )

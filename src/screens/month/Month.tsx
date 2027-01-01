@@ -6,7 +6,7 @@ import { attendanceTodo, stepsDone, useStore, type State } from '@/store'
 import { Button, Card, Icon, Knob, Menu, MenuItem, Pan } from '@/ui/kit'
 import { Check } from './Check'
 import { Extras } from './Extras'
-import { Insights } from './Insights'
+import { InsightPage, Insights } from './Insights'
 import { Overview } from './Overview'
 import { PastMonth, Pay } from './Pay'
 
@@ -40,7 +40,7 @@ export function PayrollTop() {
 
 export function Month() {
   const { route, direction } = useRoute()
-  return route.part === 'insights' ? <Pan id="insights" direction={direction}><Insights /></Pan> : <Pan id="overview" direction={direction}><Overview /></Pan>
+  return route.part === 'insights' ? <Pan id={'insights ' + route.extra} direction={direction}>{route.extra ? <InsightPage id={route.extra} /> : <Insights />}</Pan> : <Pan id="overview" direction={direction}><Overview /></Pan>
 }
 
 /** Extras, Check, Pay. It opens at the first step that isn't done. */

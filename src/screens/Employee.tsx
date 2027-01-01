@@ -10,7 +10,7 @@ import { savedText, savePayslip } from '@/lib/files'
 import { count, days, first, groups, mask, mobileText, normalise, rupees } from '@/lib/format'
 import { go, MY_PLACES, swap, useRoute, type MyPlace } from '@/router'
 import {
-  balance, branchOf, canWithdraw, currentPay, employee, isLate, joinsLater, known, lastSalary, leaveEffect, leaveName, mayChange, missingDetails, onPayroll, recordChange, requestLeave, row, salary, saveMine, sells, toAgree, useStore, withdraw, type NewLeave, type State,
+  balance, branchOf, canWithdraw, currentPay, employee, isLate, joinsLater, known, lastSalary, leaveEffect, leaveName, lineOf, mayChange, missingDetails, onPayroll, recordChange, requestLeave, row, salary, saveMine, sells, toAgree, useStore, withdraw, type NewLeave, type State,
 } from '@/store'
 import type { DayStatus, Details, PayResult, Person } from '@/types'
 import { DateField } from '@/ui/calendar'
@@ -22,6 +22,7 @@ import { MyDocuments } from './Documents'
 import { Sales } from './Sales'
 import { LETTER, STATUS } from './month/Attendance'
 import { tenure } from './People'
+import { JobFacts, StandingTag } from './Job'
 import { EducationCard, WorkCard } from './PersonLists'
 
 /** An employee's own side: their leave, attendance, pay and details. Nothing about anyone else. */
@@ -430,12 +431,13 @@ function MyDetails() {
       <Card className="iris profile">
         <Avatar name={p.name} size="l" />
         <div className="grow">
-          <h1 tabIndex={-1}>{p.name}</h1>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}><h1 tabIndex={-1}>{p.name}</h1><StandingTag person={p} mine /></div>
           <p className="soft">{p.role}, {p.department}</p>
-          <div className="contact"><span>{p.id}</span><span>{joinsLater(p) ? `Joins ${fullDate(p.since)}` : `Joined ${fullDate(p.since)}, ${tenure(p).toLowerCase()}`}</span>{s.branches.length > 1 && <span>{p.branch}</span>}</div>
+          <div className="contact"><span>{p.id}</span>{s.branches.length > 1 && <span>{p.branch}</span>}</div>
         </div>
       </Card>
       {p.lastDay && <LastDay />}
+      <JobFacts person={p} line={lineOf(s, p)} mine />
       <div className="cols">
         <Card className="pad">
           <CardHead icon={IdCard} title="Details">{!editing && <span className="right"><Button icon={Pencil} onClick={() => setEditing(true)}>Edit</Button></span>}</CardHead>

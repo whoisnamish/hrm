@@ -1,5 +1,5 @@
 import { PERIOD, TODAY } from '@/data/seed'
-import { onPayroll, row, salary, toPay, whoOf, type State } from '@/store'
+import { managerOf, onPayroll, row, salary, standing, toPay, whoOf, type Standing, type State } from '@/store'
 import type { DayStatus, PayResult, Person } from '@/types'
 import { NO_UAN } from './checks'
 import { dayOf, fullDate, lengthText, MONTHS, monthsBetween } from './dates'
@@ -33,10 +33,13 @@ export const saveCsv = (name: string, rows: (string | number)[][]) => save(name 
 const last4 = (s: string) => (s ? 'XXXX ' + normalise(s).slice(-4) : '')
 export const uanText = (p: Person) => (p.details.uan === NO_UAN ? '' : groups(p.details.uan))
 
-export const peopleRows = (list: Person[]) => [
-  ['Employee ID', 'Name', 'Designation', 'Department', 'Branch', 'Joining date', 'Tenure', 'Last day', 'Date of birth', 'Mobile', 'Email', 'PAN', 'Aadhaar', 'UAN', 'Bank account', 'IFSC code', 'Education', 'Previous work'],
+export const STANDING: Record<Standing['state'], string> = { later: 'Not started', probation: 'On probation', due: 'Confirmation due', confirmed: 'Confirmed', left: 'Not confirmed' }
+
+export const peopleRows = (s: State, list: Person[]) => [
+  ['Employee ID', 'Name', 'Designation', 'Department', 'Branch', 'Reports to', 'Joining date', 'Tenure', 'Confirmation', 'Confirmed on', 'Last day', 'Date of birth', 'Mobile', 'Email', 'PAN', 'Aadhaar', 'UAN', 'Bank account', 'IFSC code', 'Education', 'Previous work'],
   ...list.map((p) => [
-    p.id, p.name, p.role, p.department, p.branch, p.since, p.since > TODAY ? '' : lengthText(monthsBetween(p.since, TODAY)), p.lastDay ?? '',
+    p.id, p.name, p.role, p.department, p.branch, managerOf(s, p)?.name ?? '', p.since, p.since > TODAY ? '' : lengthText(monthsBetween(p.since, p.lastDay && p.lastDay < TODAY ? p.lastDay : TODAY)),
+    STANDING[standing(s, p).state], standing(s, p).state === 'confirmed' ? standing(s, p).date : '', p.lastDay ?? '',
     p.details.dob, mobileText(p.details.mobile), p.details.email, last4(p.details.pan), last4(p.details.aadhaar), uanText(p), last4(p.details.account), p.details.ifsc,
     p.education.map((e) => `${e.course}, ${e.place}, ${e.year}`).join('; '), p.work.map((w) => `${w.role} at ${w.company}, ${w.from} to ${w.to}`).join('; '),
   ]),
