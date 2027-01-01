@@ -8,8 +8,8 @@ import { findPerson, finishExtras, onPayroll, removeExtra, saveExtra, useStore }
 import type { Extra, ExtraType } from '@/types'
 import { Avatar, Button, Card, CardHead, Field, Form, Icon, PageHead, Pop, Rolling, say, Select, useMistake } from '@/ui/kit'
 
-const TYPES: ExtraType[] = ['Incentive', 'Arrears', 'Reimbursement', 'TDS', 'Advance recovery']
-const takesAway = (t: ExtraType) => t === 'TDS' || t === 'Advance recovery'
+const TYPES: ExtraType[] = ['Incentive', 'Arrears', 'Reimbursement', 'TDS', 'Advance recovery', 'Overpaid earlier']
+const takesAway = (t: ExtraType) => t === 'TDS' || t === 'Advance recovery' || t === 'Overpaid earlier'
 
 export function Extras() {
   const s = useStore()
@@ -19,7 +19,7 @@ export function Extras() {
   return (
     <div className="stack">
       <PageHead title="Extras" text={`One-time amounts for ${PERIOD.name}. Skip this if there are none.`}>
-        {!locked && <Button kind="main" onClick={() => { finishExtras(); go('month', 'check') }}>Check salaries</Button>}
+        {!locked && <Button kind="main" onClick={() => { finishExtras(); go('payroll', 'check') }}>Check salaries</Button>}
       </PageHead>
       <div className="cols">
         <Card>
@@ -56,7 +56,7 @@ export function Extras() {
               </div>
             </Card>
           )}
-          <p className="small soft" style={{ padding: '0 8px' }}>Recoveries come from each person’s advance. Income tax repeats from last month.</p>
+          <p className="small soft" style={{ padding: '0 8px' }}>Recoveries come from each person’s advance. Income tax repeats from last month. Late leave and raises dated back are added by themselves.</p>
         </div>
       </div>
     </div>

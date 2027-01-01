@@ -23,7 +23,7 @@ export function Person({ id }: { id: string }) {
   const p = s.people.find((x) => x.id === id)
   if (!p) return <div className="stack"><p className="empty">Nobody has the ID {id}.</p><div className="actions" style={{ justifyContent: 'center' }}><Button onClick={() => go('people')}>See everyone</Button></div></div>
   const history = s.history.filter((h) => h.person === id)
-  const back = () => (fromPay ? go('month', s.locked ? 'pay' : 'check', '', -1) : go('people', '', '', -1))
+  const back = () => (fromPay ? go('payroll', s.locked ? 'pay' : 'check', '', -1) : go('people', '', '', -1))
   return (
     <div className="stack">
       <div><Button kind="white" icon={ArrowLeft} onClick={back}>{fromPay ? PERIOD.label : 'People'}</Button></div>

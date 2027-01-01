@@ -39,3 +39,15 @@ export const count = (n: number, one: string, many = one + 's') => `${n} ${n ===
 export const mobileText = (s: string) => normalise(s).replace(/^(\d{5})(\d{5})$/, '$1 $2')
 /** 1000 1234 5678. The spaces also stop spreadsheets from rounding long numbers. */
 export const groups = (s: string) => normalise(s).replace(/(.{4})(?=.)/g, '$1 ')
+
+const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ')
+const TENS = 'x x twenty thirty forty fifty sixty seventy eighty ninety'.split(' ')
+const spell = (n: number): string => {
+  if (n < 20) return ONES[n]!
+  if (n < 100) return TENS[Math.floor(n / 10)]! + (n % 10 ? '-' + ONES[n % 10] : '')
+  for (const [size, name] of [[1e7, 'crore'], [1e5, 'lakh'], [1000, 'thousand'], [100, 'hundred']] as const)
+    if (n >= size) return `${spell(Math.floor(n / size))} ${name}${n % size ? ' ' + spell(n % size) : ''}`
+  return ''
+}
+/** Rupees forty-one thousand two hundred eighty-one only */
+export const inWords = (n: number) => `${n < 0 ? 'Minus rupees' : 'Rupees'} ${spell(Math.abs(Math.round(n)))} only`

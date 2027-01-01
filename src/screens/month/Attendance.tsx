@@ -38,7 +38,7 @@ export function Attendance() {
   return (
     <div className="stack board">
       <PageHead title="Attendance" text={s.locked ? `Payroll is locked, so ${PERIOD.name} can’t change.` : s.attendanceLocked ? `${PERIOD.name} is locked. Nobody can change it.` : todo ? `${todo} before ${PERIOD.name} can be locked.` : `${PERIOD.name} is complete. Lock it to finish salaries.`}>
-        {!s.attendanceLocked ? <Button kind="main" icon={Lock} disabled={!canLock(s)} onClick={() => { lockAttendance(); say('Attendance locked'); go('month', 'extras') }}>Lock {PERIOD.name}</Button> : !s.locked && <Unlock />}
+        {!s.attendanceLocked ? <Button kind="main" icon={Lock} disabled={!canLock(s)} onClick={() => { lockAttendance(); say('Attendance locked'); go('payroll', 'extras') }}>Lock {PERIOD.name}</Button> : !s.locked && <Unlock />}
       </PageHead>
       <div className="tools">
         <Tabs label="Attendance" value={view} items={VIEWS} onChange={(k) => go('attendance', k === 'register' ? '' : k, '', at(k) > at(view) ? 1 : -1)} />

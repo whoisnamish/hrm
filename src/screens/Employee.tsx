@@ -6,7 +6,7 @@ import { Ring } from '@/charts/charts'
 import { PERIOD, TODAY } from '@/data/seed'
 import { checkDetails, checkEmail, checkIfsc, checkUnique, clean, NO_UAN } from '@/lib/checks'
 import { addDays, ageOn, dayMonth, dayOf, fullDate, MONTHS, monthDays, monthName, parse, range, shiftMonth, spanText, WEEKDAYS, weekday } from '@/lib/dates'
-import { fileName, payslips, save, savedText } from '@/lib/files'
+import { savedText, savePayslip } from '@/lib/files'
 import { count, days, first, groups, mask, mobileText, normalise, rupees } from '@/lib/format'
 import { go, MY_PLACES, swap, useRoute, type MyPlace } from '@/router'
 import {
@@ -194,7 +194,7 @@ function Arrivals({ list }: { list: ReturnType<typeof arrivals> }) {
 function PaySplit({ pay }: { pay: PayResult }) {
   const parts = [
     { name: 'To your bank', value: pay.net, colour: 'var(--blue)' }, { name: 'Provident fund', value: pay.pf, colour: 'var(--blue-mid)' }, { name: 'ESI', value: pay.esi, colour: '#5cb488' },
-    { name: 'Income tax', value: pay.tds, colour: '#3a3a3f' }, { name: 'Professional tax', value: pay.professionalTax, colour: '#e2a33c' }, { name: 'Advance paid back', value: pay.recovery, colour: '#d9786f' },
+    { name: 'Income tax', value: pay.tds, colour: '#3a3a3f' }, { name: 'Professional tax', value: pay.professionalTax, colour: '#e2a33c' }, { name: 'Advance paid back', value: pay.recovery, colour: '#d9786f' }, { name: 'Overpaid earlier', value: pay.overpaid ?? 0, colour: '#9a8fd1' },
   ].filter((p) => p.value > 0)
   return (
     <div className="homesplit">
@@ -370,7 +370,7 @@ function MyAttendance() {
 /** Every payslip so far, newest first. */
 function payslipsOf(s: State, p: Person): { name: string; pay: PayResult }[] {
   const last = lastSalary(p)
-  return [...(s.locked && onPayroll(s).includes(p) ? [{ name: PERIOD.label, pay: salary(s, p) }] : []), ...(s.sample ? (last ? [{ name: 'November 2026', pay: last }, { name: 'October 2026', pay: last }] : []) : Object.keys(s.past).sort().reverse().map((k) => ({ name: monthName(k), pay: s.past[k]![p.id]! })))]
+  return [...(s.locked && onPayroll(s).includes(p) ? [{ name: PERIOD.label, pay: salary(s, p) }] : []), ...(s.sample ? (last ? [{ name: 'November 2026', pay: last }, { name: 'October 2026', pay: lastSalary(p, '2026-10')! }] : []) : Object.keys(s.past).sort().reverse().map((k) => ({ name: monthName(k), pay: s.past[k]![p.id]! })))]
 }
 
 function MyPay() {
@@ -379,7 +379,7 @@ function MyPay() {
   const p = useMe()
   const months = payslipsOf(s, p)
   const top = months[0]
-  const slip = (m: (typeof months)[number]) => { save(fileName('payslip', p.name, m.name) + '.pdf', payslips(s.company, m.name, [[p, m.pay]]), 'application/pdf'); setGot([...got, m.name]); say(savedText('Payslip')) }
+  const slip = (m: (typeof months)[number]) => { savePayslip(s, m.name, p, m.pay); setGot([...got, m.name]); say(savedText('Payslip')) }
   const soon = onPayroll(s).includes(p) && !s.locked ? `${PERIOD.name} appears once HR locks payroll.` : ''
   return (
     <div className="stack">

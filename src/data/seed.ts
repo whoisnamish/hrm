@@ -15,7 +15,7 @@ export const EMPLOYEE_ID = 'EMP017'
 
 /** Sample rates. An accountant has to confirm these before real use. */
 export const DEFAULT_RULES: PayRules = {
-  pfRate: 12, pfCap: 25000, esiRate: 0.75, esiLimit: 21000, professionalTax: 200,
+  pfRate: 12, pfCap: 25000, esiRate: 0.75, esiLimit: 21000, professionalTax: 200, februaryTax: 300,
   freeHalfDays: 3, halfDayCost: 0.5, halfDayFrom: 'pay',
 }
 export const DEFAULT_STRUCTURE: SalaryStructure = { basic: 50, hra: 20 }

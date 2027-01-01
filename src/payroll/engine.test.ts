@@ -66,6 +66,16 @@ describe('deductions', () => {
     expect(pay({ monthly: 21000 }).esi).toBe(158)
     expect(pay({ monthly: 21001 }).esi).toBe(0)
   })
+  it('keeps ESI going above the limit until the half-year ends', () => {
+    expect(pay({ monthly: 24000, esiStays: true })).toMatchObject({ esi: 180, employer: { esi: 780 } })
+    expect(pay({ monthly: 24000, esiStays: true, rules: { ...DEFAULT_RULES, esiRate: 0 } }).esi).toBe(0)
+  })
+  it('takes professional tax by month and person, and never from a month without wages', () => {
+    expect(pay({}).professionalTax).toBe(200)
+    expect(pay({ february: true }).professionalTax).toBe(300)
+    expect(pay({ noTax: true }).professionalTax).toBe(0)
+    expect(pay({ days: month({ A: 31 }) })).toMatchObject({ professionalTax: 0, net: 0 })
+  })
   it('leaves reimbursements out of wages but adds them to net pay', () => {
     const p = pay({ extras: [{ type: 'Reimbursement', amount: 1000 }] })
     expect(p.wages).toBe(30000)
@@ -77,7 +87,10 @@ describe('deductions', () => {
 })
 
 it('takes at most half of final pay for an advance', () => {
-  expect(calculateFinalPay(24000, 4, 31, 10000)).toEqual({ earned: 3097, recovered: 1548, net: 1549 })
+  const input = { monthly: 24000, days: [...Array<DayStatus>(4).fill('P'), ...Array<DayStatus>(27).fill('X')], extras: [], rules: DEFAULT_RULES, structure: DEFAULT_STRUCTURE, earnedLeave: 0 }
+  // PF 186 and professional tax 200 come first, and everything together stays within half.
+  expect(calculateFinalPay(input, 10000)).toMatchObject({ earned: 3097, pf: 186, professionalTax: 200, recovery: 1162, deductions: 1548, net: 1549 })
+  expect(calculateFinalPay(input, 500).recovery).toBe(500)
 })
 
 it('splits pay into parts that always add up', () => {

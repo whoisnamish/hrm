@@ -5,15 +5,15 @@ import { DEFAULT_RULES, PERIOD, STATES } from '@/data/seed'
 import { REAL } from '@/clock'
 import { setHr } from '@/cloud'
 import { dayMonth, dayOf, fullDate, shiftMonth, WEEKDAYS, weekday } from '@/lib/dates'
-import { payLines } from '@/lib/files'
 import { LOGO } from '@/lib/pdf'
 import { calculatePay } from '@/payroll/engine'
 import { count, days, normalise, parseMoney, rupees } from '@/lib/format'
 import { go, swap, useRoute } from '@/router'
-import { currentPay, inUse, onPayroll, saveRule, update, useStore, type RuleKind, type State } from '@/store'
+import { currentPay, hasLeft, inUse, onPayroll, saveRule, setNoTax, update, useStore, type RuleKind, type State } from '@/store'
 import type { Branch, DayStatus, LeaveType } from '@/types'
 import { DateField } from '@/ui/calendar'
 import { Avatar, Button, Card, CardHead, Chip, Drawer, Field, Form, Icon, Mark, PageHead, Pair, Pop, Reveal, say, Select, Switch, Tag, useMistake } from '@/ui/kit'
+import { Slip } from '@/ui/payslip'
 import { DocumentsCard } from './Documents'
 import { useWide } from './People'
 
@@ -174,27 +174,17 @@ function Preview({ name, logo, address, rates }: { name?: string; logo?: string;
   const { rules, plannedRules: { pf, esi, pt }, structure, company, branches } = s
   const p = exampleOf(s)
   const next = {
-    ...rules, ...(pf && { pfRate: pf.rate, pfCap: pf.limit }), ...(esi && { esiRate: esi.rate, esiLimit: esi.limit }), ...(pt && { professionalTax: pt.rate }),
+    ...rules, ...(pf && { pfRate: pf.rate, pfCap: pf.limit }), ...(esi && { esiRate: esi.rate, esiLimit: esi.limit }), ...(pt && { professionalTax: pt.rate, februaryTax: pt.limit || undefined }),
     ...(rates && { pfRate: rates.pf, esiRate: rates.esi }),
   }
-  const pay = calculatePay({ monthly: p.pay, days: Array<DayStatus>(30).fill('P'), extras: [], rules: next, structure, earnedLeave: 0 })
-  const { earnings, deductions } = payLines(pay)
-  const label: Record<string, string> = { PF: `PF, ${next.pfRate}%`, ESI: `ESI, ${next.esiRate}%` }
-  const firm = name?.trim() ?? company.name
-  const lines = (title: string, l: [string, number][], total: string, sum: number) => (
-    <div><p className="small soft">{title}</p>{l.map(([n, v]) => <div className="kv" key={n}><span>{label[n] ?? n}</span><span>{rupees(v)}</span></div>)}{!l.length && <div className="kv"><span>None</span></div>}<div className="kv sumline"><b>{total}</b><b>{rupees(sum)}</b></div></div>
-  )
+  const pay = calculatePay({ monthly: p.pay, days: Array<DayStatus>(PERIOD.days).fill('P'), extras: [], rules: next, structure, earnedLeave: 0, february: PERIOD.key.endsWith('-02') })
+  const firm = { name: name?.trim() ?? company.name, logo: logo ?? company.logo, address: address ?? (company.address || `${branches[0]!.city}, ${branches[0]!.state}`) }
   const planned = [pf, esi, pt].some(Boolean) || (rates && (rates.pf !== rules.pfRate || rates.esi !== rules.esiRate))
   return (
     <Card className="pad preview" aria-label="Payslip preview">
       <h3>Payslip preview</h3>
       <p className="soft small">{planned ? 'A full month, with the rules that start next.' : 'A full month, with your rules as they are.'}</p>
-      <div className="slippage">
-        <div className="slipfirm"><Mark name={firm} logo={logo ?? company.logo} /><div><b>{firm || 'Company name'}</b><p className="soft small">{address ?? (company.address || `${branches[0]!.city}, ${branches[0]!.state}`)}</p></div></div>
-        <div className="slipwho"><h3>Payslip, {PERIOD.label}</h3><p className="soft">{p.name}{p.role && `, ${p.role}`}</p></div>
-        <div className="sliplines">{lines('Earnings', earnings, 'Total earned', pay.wages)}{lines('Deductions', deductions, 'Total taken off', pay.deductions)}</div>
-        <div className="slipnet"><span>Net pay</span><b className="num">{rupees(pay.net)}</b></div>
-      </div>
+      <Slip firm={firm} month={PERIOD.label} name={p.name + (p.role && `, ${p.role}`)} facts={[]} pay={pay} />
     </Card>
   )
 }
@@ -387,14 +377,43 @@ function PayRules() {
         <div className="settiles">
           <RuleForm kind="pf" trigger={<Tile name="PF" big={r.pfRate ? `${r.pfRate}%` : 'Off'} text={r.pfRate ? `of basic pay, counted up to ${rupees(r.pfCap)}` : ''} note={planned('pf')} />} />
           <RuleForm kind="esi" trigger={<Tile name="ESI" big={r.esiRate ? `${r.esiRate}%` : 'Off'} text={r.esiRate ? `for people earning up to ${rupees(r.esiLimit)}` : ''} note={planned('esi')} />} />
-          <RuleForm kind="pt" trigger={<Tile name="Professional tax" big={r.professionalTax ? rupees(r.professionalTax) : 'Off'} text={r.professionalTax ? `a month, ${branches[0]!.state}` : ''} note={planned('pt')} />} />
+          <RuleForm kind="pt" trigger={<Tile name="Professional tax" big={r.professionalTax ? rupees(r.professionalTax) : 'Off'} text={r.professionalTax ? `a month, ${branches[0]!.state}${r.februaryTax ? `. ${rupees(r.februaryTax)} in February` : ''}` : ''} note={planned('pt')} />} />
         </div>
+        {(r.professionalTax > 0 || !!plannedRules.pt) && <NoTax />}
       </Card>
       <div className="setpair">
         <HalfDayRule />
         <Preview />
       </div>
     </>
+  )
+}
+
+/** Every state lets some people off. The app doesn't know who, so HR picks them. */
+function NoTax() {
+  const s = useStore()
+  const [who, setWho] = useState('')
+  const m = useMistake()
+  const free = s.people.filter((p) => p.noTax && !hasLeft(p))
+  const others = s.people.filter((p) => !p.noTax && !hasLeft(p))
+  return (
+    <div style={{ marginTop: 24 }}>
+      <div className="cardhead" style={{ padding: 0 }}>
+        <div><b>People who pay no professional tax</b><p className="soft small">In Maharashtra, for example, women earning up to ₹25,000 a month pay none.</p></div>
+        <span className="right">
+          <Pop title="Who pays no professional tax?" trigger={<Button icon={Plus}>Add a person</Button>} onOpen={(o) => { if (o) { setWho(''); m.clear() } }}>
+            {(close) => (
+              <Form onSend={() => { if (!who) return m.fail('who', 'Choose a person.'); close(); setNoTax(who, true); say('Saved') }}>
+                <Select label="Person" name="who" value={who} onChange={setWho} placeholder="Choose a person" options={others.map((p) => ({ value: p.id, name: p.name, face: true }))} mistake={m.mistake} />
+                <div className="formend"><Button kind="dark" type="submit">Save</Button></div>
+              </Form>
+            )}
+          </Pop>
+        </span>
+      </div>
+      {free.length > 0 && <div className="picks" style={{ marginTop: 12 }}>{free.map((p) => <button key={p.id} className="pick press" aria-label={`${p.name} pays professional tax again`} onClick={() => { setNoTax(p.id, false); say(`${p.name} pays professional tax`) }}>{p.name}<Icon of={X} /></button>)}</div>}
+      {s.locked && <p className="small soft" style={{ marginTop: 12 }}>{PERIOD.name} is locked, so changes start with {PERIOD.next}.</p>}
+    </div>
   )
 }
 
@@ -476,18 +495,19 @@ function RuleForm({ kind, trigger }: { kind: RuleKind; trigger: React.ReactNode 
   const [f, set] = useState({ rate: '', limit: '', from: shiftMonth(PERIOD.key, 1) + '-01' })
   const m = useMistake()
   const rate = { pf: r.pfRate, esi: r.esiRate, pt: r.professionalTax }[kind]
-  const limit = { pf: r.pfCap, esi: r.esiLimit, pt: 0 }[kind]
+  const limit = { pf: r.pfCap, esi: r.esiLimit, pt: r.februaryTax ?? 0 }[kind]
   return (
-    <Pop title={{ pf: 'PF', esi: 'ESI', pt: 'Professional tax' }[kind]} text="Earlier months keep the old rule. Enter 0 to turn it off." trigger={trigger} onOpen={(o) => { if (o) { set({ rate: String(rate), limit: limit.toLocaleString('en-IN'), from: shiftMonth(PERIOD.key, 1) + '-01' }); m.clear() } }}>
+    <Pop title={{ pf: 'PF', esi: 'ESI', pt: 'Professional tax' }[kind]} text="Earlier months keep the old rule. Enter 0 to turn it off." trigger={trigger} onOpen={(o) => { if (o) { set({ rate: String(rate), limit: limit ? limit.toLocaleString('en-IN') : '', from: shiftMonth(PERIOD.key, 1) + '-01' }); m.clear() } }}>
       {(close) => (
         <Form onSend={() => {
-          const n = Number(f.rate.replace(/[₹,%\s]/g, '')), l = kind === 'pt' ? 0 : parseMoney(f.limit)
+          const n = Number(f.rate.replace(/[₹,%\s]/g, '')), l = parseMoney(f.limit)
           if (!f.rate.trim() || !(n >= 0) || (kind !== 'pt' && n > 100)) return m.fail('rate', 'Enter a number, or 0 to turn it off.')
           if (kind !== 'pt' && !l) return m.fail('limit', 'Enter an amount, such as 25,000.')
-          close(); saveRule(kind, n, l, f.from); say('Saved')
+          if (kind === 'pt' && f.limit.trim() && !l) return m.fail('limit', 'Enter an amount, or leave it empty.')
+          close(); saveRule(kind, n, n ? l : 0, f.from); say('Saved')
         }}>
           <Field label={kind === 'pt' ? 'Amount each month' : 'Employee’s share, %'} name="rate" value={f.rate} onChange={(v) => set({ ...f, rate: v })} inputMode="decimal" mistake={m.mistake} />
-          {kind !== 'pt' && <Field label={kind === 'pf' ? 'Counted up to' : 'For pay up to'} name="limit" value={f.limit} onChange={(v) => set({ ...f, limit: v })} inputMode="decimal" mistake={m.mistake} />}
+          <Field label={{ pf: 'Counted up to', esi: 'For pay up to', pt: 'In February, if it is different' }[kind]} placeholder={kind === 'pt' ? 'The same' : undefined} name="limit" value={f.limit} onChange={(v) => set({ ...f, limit: v })} inputMode="decimal" mistake={m.mistake} />
           <DateField label="Start date" name="from" value={f.from} onChange={(from) => set({ ...f, from })} />
           <div className="formend"><Button kind="dark" type="submit">Save</Button></div>
         </Form>

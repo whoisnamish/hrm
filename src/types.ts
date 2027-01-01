@@ -15,7 +15,7 @@ export interface Mark {
   changes?: { from: DayStatus; why: string; when: string; by: string }[]
 }
 
-export type ExtraType = 'Incentive' | 'Arrears' | 'Reimbursement' | 'TDS' | 'Advance recovery'
+export type ExtraType = 'Incentive' | 'Arrears' | 'Reimbursement' | 'TDS' | 'Advance recovery' | 'Overpaid earlier'
 
 export interface Extra {
   id: number
@@ -32,6 +32,8 @@ export interface PayRules {
   esiRate: number
   esiLimit: number
   professionalTax: number
+  /** Some states take a different amount in February. Empty when it is the same. */
+  februaryTax?: number
   /** Half-days each month that cost nothing. */
   freeHalfDays: number
   /** Part of a day's pay that each further half-day costs. */
@@ -72,6 +74,8 @@ export interface Person {
   raise?: { to: number; fromDay: number }
   /** Pay after the month being paid, when it differs. */
   payNow?: number
+  /** The day payNow counts from. A day already paid for means arrears next month. */
+  payFrom?: string
   payLater?: { pay: number; from: string }
   since: string
   /** Was on last month's payroll. Only the sample has an earlier month. */
@@ -83,6 +87,8 @@ export interface Person {
   education: Education[]
   work: Work[]
   advance?: { owed: number; monthly: number }
+  /** Exempt from professional tax. */
+  noTax?: boolean
 }
 
 /** Someone who used the company code and is waiting for HR. They have no employee ID or pay yet. */
@@ -168,7 +174,15 @@ export interface HistoryEntry {
   by: string
 }
 
+/** The person as they were when payroll was locked. Later changes don't rewrite an old payslip. */
+export interface SlipPerson { name: string; role: string; department: string; since: string; /** Last four characters only. */ pan: string; uan: string; /** Last four digits only. */ account: string }
+
 export interface PayResult {
+  who?: SlipPerson
+  /** Each part for a full month, before days are cut. */
+  full?: { basic: number; hra: number; special: number; total: number }
+  /** Paid by the company on top of the salary. */
+  employer?: { pf: number; esi: number }
   monthly: number
   raise?: { to: number; fromDay: number }
   daysInMonth: number
@@ -192,6 +206,8 @@ export interface PayResult {
   professionalTax: number
   tds: number
   recovery: number
+  /** Paid too much in an earlier month. */
+  overpaid?: number
   wages: number
   deductions: number
   net: number
