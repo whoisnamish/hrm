@@ -479,65 +479,6 @@ body:has(.paper-sheet) .sample { display: none; }
 .under li { position: relative; padding-left: 20px; }
 .under li::before { content: ''; position: absolute; left: 8px; top: 0; height: 30px; width: 14px; border: solid var(--line); border-width: 0 0 2px 2px; border-radius: 0 0 0 10px; }
 .under li:not(:last-child)::after { content: ''; position: absolute; left: 8px; top: 0; bottom: 0; width: 2px; background: var(--line); }
-.lookpick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 10px 10px 20px; border-radius: 28px; outline: 1.5px dashed #93b6f8; outline-offset: -1.5px; }
-.slimloose { display: flex; flex-wrap: wrap; align-items: center; padding: 8px 12px; } .slimloose .cardhead { padding: 0 12px; min-height: 60px; } .slimloose .cardhead .right, .slimloose .loosenote { display: none; } .slimloose .loose { flex: 1 1 260px; padding: 0; }
-/* 1. Tree */
-.treecard { overflow: hidden; }
-.treecard .tools { padding: 16px 24px; box-shadow: inset 0 -1px 0 var(--line-soft); }
-.treecard .search input { background: var(--fill-soft); }
-.zoomer { display: flex; gap: 8px; }
-.treebox { overflow: auto; max-height: max(460px, calc(100dvh - 250px)); cursor: grab; scrollbar-width: none; background: radial-gradient(#e4e2dc 1px, #0000 1.5px) 0 0 / 24px 24px, var(--fill-soft); }
-.treebox:active { cursor: grabbing; } .treebox::-webkit-scrollbar { display: none; }
-.tree { display: grid; justify-items: center; width: max-content; min-width: 100%; padding: 32px 24px 48px; user-select: none; }
-.tree ul { position: relative; }
-.nodewrap { position: relative; display: grid; justify-items: center; }
-.tree { isolation: isolate; }
-.node { display: grid; justify-items: center; align-content: start; gap: 6px; width: 156px; padding: 12px 8px 14px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1px var(--line), var(--shadow); text-align: center; transition: box-shadow 0.15s, opacity 0.15s, transform 0.1s var(--out); }
-.node .avatar { width: 36px; height: 36px; font-size: 13px; }
-.stacked .node { width: 136px; }
-button.node:active { transform: scale(0.97); }
-.node > span:last-child { max-width: 100%; } .node b, .node small { display: block; line-height: 18px; text-wrap: balance; } .node b { font-size: 14px; } .node small { font-size: 13px; color: var(--soft); }
-.node.firm { display: flex; align-items: center; gap: 12px; width: auto; padding: 10px 20px 10px 12px; text-align: left; background: var(--black); color: #fff; box-shadow: var(--shadow-up); } .node.firm small { color: #ffffffcc; }
-@media (hover: hover) { button.node:hover { box-shadow: 0 0 0 2px var(--blue), var(--shadow); } }
-.node.hit { box-shadow: 0 0 0 2.5px var(--blue), var(--shadow-up); } .node.dim { opacity: 0.4; }
-.fold { display: inline-flex; align-items: center; gap: 2px; height: 26px; margin: -10px 0 -2px; padding: 0 6px 0 10px; z-index: 1; border-radius: 13px; background: var(--blue-tint); color: var(--blue-ink); box-shadow: 0 0 0 2px #fff; font-size: 13px; font-weight: 600; position: relative; }
-.fold::after { content: ''; position: absolute; inset: -6px -10px; }
-.fold .icon { width: 16px; height: 16px; transition: transform 0.2s var(--move); } .fold[aria-expanded='false'] .icon { transform: rotate(-90deg); }
-.across { display: flex; justify-content: center; padding-top: 24px; }
-.across::before { content: ''; position: absolute; top: 0; left: 50%; height: 24px; border-left: 2px solid #cfccc4; margin-left: -1px; }
-.across > li { position: relative; display: grid; justify-items: center; align-content: start; padding: 24px 5px 0; }
-.across > li::before { content: ''; position: absolute; top: 0; left: 0; right: 0; border-top: 2px solid #cfccc4; }
-.across > li:first-child::before { left: calc(50% - 1px); } .across > li:last-child::before { right: calc(50% - 1px); } .across > li:only-child::before { display: none; }
-.across > li::after { content: ''; position: absolute; top: 0; left: 50%; height: 24px; margin-left: -1px; border-left: 2px solid #cfccc4; }
-.stacked { display: grid; gap: 10px; padding: 14px 0 0 20px; }
-.stacked > li { position: relative; z-index: -1; }
-.stacked > li::before { content: ''; position: absolute; left: -10px; top: -10px; height: calc(50% + 10px); width: 12px; border: solid #cfccc4; border-width: 0 0 2px 2px; border-radius: 0 0 0 10px; }
-.stacked > li:first-child::before { top: -36px; height: calc(50% + 36px); }
-.stacked > li:not(:last-child)::after { content: ''; position: absolute; left: -10px; top: 0; bottom: 0; border-left: 2px solid #cfccc4; }
-.nodewrap { z-index: 0; } .stacked .nodewrap { z-index: 1; }
-/* Those without a team hang from the end of the line, beside each other's managers and not under one another. */
-.across > .rest::before { right: auto; width: 17px; } .across > .rest::after { display: none; }
-.rest > .stacked { padding-top: 0; } .rest > .stacked > li:first-child::before { top: -24px; height: calc(50% + 24px); }
-/* 2. One person */
-.focushead { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.focushead .search { margin-left: auto; }
-.found { position: absolute; top: 50px; left: 0; right: 0; z-index: 5; padding: 6px; border-radius: 18px; background: #fff; box-shadow: var(--shadow-up), 0 0 0 1px var(--line-soft); } .found .option > span:last-child { margin-left: auto; } .found .empty { padding: 16px; }
-.crumbs { display: flex; flex-wrap: wrap; align-items: center; } .crumbs > span { display: inline-flex; align-items: center; } .crumbs .icon { width: 16px; height: 16px; color: var(--soft); }
-.crumbs button { min-height: 44px; padding: 0 10px; border-radius: 14px; color: var(--soft); font-weight: 500; } .crumbs button[aria-current] { color: var(--ink); font-weight: 600; }
-@media (hover: hover) { .crumbs button:hover { background: #ffffffb3; color: var(--ink); } }
-.focus { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr); gap: 16px; align-items: stretch; }
-.focusone { display: grid; justify-items: center; align-content: center; gap: 6px; padding: 24px; text-align: center; min-height: 380px; position: relative; }
-.focusone .avatar.l { margin: 20px 0 8px; } .focusone .mark { margin-bottom: 8px; }
-.focusone .facts { justify-content: center; } .focusone .actions { justify-content: center; margin-top: 20px; }
-.above { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px 0 12px; border-radius: 22px; background: #ffffffb3; box-shadow: inset 0 0 0 1px #1c1c1e0f; } .above .icon { width: 18px; height: 18px; }
-.focusteam { display: flex; flex-direction: column; }
-.teamgrid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); padding: 4px 20px 20px; }
-.mate { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 12px 14px; border-radius: 18px; background: var(--fill-soft); transition: background 0.15s, transform 0.1s var(--out); } .mate b, .mate small { display: block; } .mate small { font-size: 13px; line-height: 18px; color: var(--soft); }
-@media (hover: hover) { .mate:hover { background: var(--blue-tint); } }
-.beside { margin-top: auto; padding: 16px 20px 20px; box-shadow: inset 0 1px 0 var(--line-soft); } .beside > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.beside button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px 0 8px; border-radius: 22px; font-weight: 500; font-size: 14px; box-shadow: inset 0 0 0 1px var(--line); }
-@media (max-width: 760px) { .lookpick { padding: 6px; } .lookpick > b { display: none; } .lookpick .tabscroll { margin: 0; padding: 0; flex: 1; } .lookpick .tabs { display: grid; } .lookpick .tabs button { padding: 0 4px; } }
-@media (max-width: 959px) { .focus { grid-template-columns: minmax(0, 1fr); } .focusone { min-height: 0; } .focushead .search { margin: 0; max-width: none; flex-basis: 100%; } .treecard .tools { padding: 16px; } .treecard .search { max-width: none; } }
 .loosenote { padding: 0 24px 8px; }
 .loose { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px; padding: 0 12px 16px; }
 .ticks { margin: 8px -8px 0; }
