@@ -461,6 +461,30 @@ body:has(.paper-sheet) .sample { display: none; }
 .ptable td:nth-child(4), .pname { white-space: nowrap; }
 .ptable .acts { width: 80px; padding-right: 24px; text-align: right; }
 .slimonly { display: none; }
+.ptable .here { white-space: nowrap; }
+.ptable .here small { display: block; font-size: 13px; line-height: 18px; color: var(--soft); }
+.ptable .here .due { color: var(--amber); } .ptable .here .probation { color: var(--blue-ink); }
+/* Time here, confirmation, manager and team */
+.jobfacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); overflow: hidden; }
+.jobfacts > div { position: relative; display: grid; align-content: start; gap: 2px; padding: 20px 24px; box-shadow: -1px -1px 0 var(--line-soft); }
+.jobfacts span, .jobfacts small { color: var(--soft); font-size: 13px; line-height: 18px; }
+.jobfacts b { font-size: 17px; line-height: 24px; font-variant-numeric: tabular-nums; }
+.jobfacts .btn { position: absolute; right: 16px; top: 16px; }
+/* Who reports to whom */
+.charts { columns: 380px; column-gap: 16px; }
+.branching { padding: 12px 12px 16px; break-inside: avoid; margin-bottom: 16px; }
+.branching > .prow { background: var(--fill-soft); }
+.under { padding-left: 24px; }
+.under .under { padding-left: 20px; }
+.under li { position: relative; padding-left: 20px; }
+.under li::before { content: ''; position: absolute; left: 8px; top: 0; height: 30px; width: 14px; border: solid var(--line); border-width: 0 0 2px 2px; border-radius: 0 0 0 10px; }
+.under li:not(:last-child)::after { content: ''; position: absolute; left: 8px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+.loosenote { padding: 0 24px 8px; }
+.loose { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px; padding: 0 12px 16px; }
+.ticks { margin: 8px -8px 0; }
+.ticks input { width: 18px; height: 18px; accent-color: var(--blue); flex: none; }
+.ticks small { display: block; font-size: 13px; line-height: 18px; font-weight: 400; color: var(--soft); }
+.formend.stay { position: sticky; bottom: -28px; margin: 8px -28px -28px; padding: 16px 28px 28px; background: linear-gradient(#fff0, #fff 16px); }
 /* No scroll bars. The fade at the bottom says there is more. */
 .pview, .lists .rows, .waitside .rows, .register.full .sheetwrap { scrollbar-width: none; mask: linear-gradient(#000 calc(100% - 28px), #0000); -webkit-mask: linear-gradient(#000 calc(100% - 28px), #0000); }
 .pview::-webkit-scrollbar, .register .sheetwrap::-webkit-scrollbar, .lists .rows::-webkit-scrollbar, .waitside .rows::-webkit-scrollbar { display: none; }
@@ -744,6 +768,9 @@ body:has(.paper-sheet) .sample { display: none; }
   .register .sheet thead .who { padding: 0 8px 0 16px; }
   .halves, .thirds { grid-template-columns: minmax(0, 1fr); }
   .pagehead { flex-wrap: wrap; }
+  .under, .under .under { padding-left: 8px; }
+  .jobfacts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .jobfacts > div { padding: 16px; } .jobfacts .btn { right: 8px; top: 8px; }
+  .formend.stay { margin: 8px -20px -28px; padding: 16px 20px 28px; }
   .pagehead > .actions { margin: 0; width: 100%; }
   .pagehead > .actions .btn { flex: 1; }
   .track { margin-bottom: 20px; padding: 6px; }

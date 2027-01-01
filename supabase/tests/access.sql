@@ -96,6 +96,14 @@ select pg_temp.fails('select add_sale(current_date, 1, ''x'', '''')', 'Only the 
 select pg_temp.fails(format('select remove_sale(%s)', :'sale'), 'only remove your own');
 select pg_temp.act(:'hr'); select pg_temp.is('hr sees the sale', (select customer from sales), 'Asha Traders'); select pg_temp.is('agreed', (select count(*) from documents where agreed_at is not null), 1::bigint);
 select pg_temp.act(:'emp'); select remove_sale(:sale); select pg_temp.is('removed', (select count(*) from sales), 0::bigint);
+-- Who reports to whom: E2 reports to E1
+select pg_temp.act(:'hr'); update people set data = data || '{"reportsTo":"E1"}' where id = 'E2';
+select pg_temp.act(:'emp'); select pg_temp.is('sees the team, names only', my_line(), '{"manager":null,"team":[{"id":"E2","name":"Sana","role":null}]}'::jsonb);
+with u as (update people set data = data || '{"reportsTo":"E2"}' returning 1) select pg_temp.is('can’t choose a manager', (select count(*) from u), 0::bigint);
+select pg_temp.act(:'emp2'); select pg_temp.is('sees the manager, names only', my_line(), '{"manager":{"id":"E1","name":"Ravi","role":null},"team":[]}'::jsonb);
+select pg_temp.act(:'hr'); update people set data = data || '{"lastDay":"2020-01-01"}' where id = 'E1';
+select pg_temp.act(:'emp2'); select pg_temp.is('not someone who left', my_line() ->> 'manager', null::text);
+select pg_temp.act(:'hr2'); select pg_temp.is('nothing from another company', my_line(), '{"manager":null,"team":[]}'::jsonb);
 -- Someone signed in with no company, guessing codes, and someone not signed in
 select pg_temp.act(:'stranger');
 select pg_temp.is('stranger sees nothing', (select count(*) from people) + (select count(*) from companies) + (select count(*) from payslips), 0::bigint);
@@ -105,6 +113,7 @@ reset role; set role anon;
 select pg_temp.fails('select * from public.people', 'permission denied');
 select pg_temp.fails('select public.new_join_code()', 'permission denied');
 select pg_temp.fails('select public.my_join()', 'permission denied');
+select pg_temp.fails('select public.my_line()', 'permission denied');
 reset role; set role service_role;
 select pg_temp.is('tries run out', (select string_agg(may_try('ip', 2)::text, ',') from generate_series(1, 3)), 'true,true,false');
 select pg_temp.is('code finds the company', company_by_code(lower(:'code')) ->> 'name', 'Kaveri Works');

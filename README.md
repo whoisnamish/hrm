@@ -20,11 +20,12 @@ Then open the address it prints and sign in, or choose "Look around with made-up
 - **This month:** what needs doing, what is coming up and what pay costs, then the steps of payroll. Insights points out patterns in attendance, pay, leave and people, worked out by plain rules in `src/insights.ts`. Each one opens the numbers behind it, from `src/insight-detail.ts`.
 - **Attendance:** a register filled in by hand, half a month at a time, one square for each person and day. Arriving after the working hours start shows as late. Correcting an older day needs a reason. Payroll can be looked at any time, and locked once the month's attendance is locked.
 - **Payroll:** each salary split into basic, HRA and special allowance, with deductions. Payslips, a bank file and a PF and ESI file.
-- **People:** counts of what needs attention above a table of everyone, each opening a full record, and checks for wrong or repeated mobile, PAN, Aadhaar and UAN numbers. Education, previous work, joining and leaving.
+- **People:** counts of what needs attention above a table of everyone, each opening a full record, and checks for wrong or repeated mobile, PAN, Aadhaar and UAN numbers. Education, previous work, joining and leaving. Each record shows how long someone has been there, whether their job is confirmed, and who they report to.
+- **Reporting:** a chart of who reports to whom, under People. HR changes it there, and every change is kept in the history.
 - **Leave:** requests, balances and a report.
 - **Sales:** HR sets each salesperson's target for the month. The Sales team adds its own sales, and the whole team sees who sold what. It shows for companies with a department that has Sales in its name.
 - **Documents:** offer letters and agreements on each person's record, which only HR and that person can open. HR can ask them to agree to one. Rules for everyone are in Setup.
-- **Setup:** company details and logo with a payslip preview that follows them, departments, branches, pay rules, salary structure, working hours, leave types, holidays and who has HR access.
+- **Setup:** company details and logo with a payslip preview that follows them, departments, branches, pay rules, salary structure, working hours, probation, leave types, holidays and who has HR access.
 - **Joining:** a new person chooses "Join your company" on the sign-in page, enters the company code and fills in their own details. HR reviews them under People, sets the pay and approves, or sends them back with a message.
 - **Employee's side:** one Home page with today's check-in, leave, attendance and pay. Each card opens its full version, down to how a payslip was worked out. Their own details are on a second page. They can change their contact details and fill in what is missing. HR changes the rest.
 - **Export:** people, attendance and salaries as CSV files.

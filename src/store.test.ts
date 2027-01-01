@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest'
 import { DECEMBER_REQUEST, PERIOD, TODAY } from '@/data/seed'
 import { attendanceRows, peopleRows, salaryRows } from '@/lib/files'
-import { monthDays } from '@/lib/dates'
+import { addMonths, monthDays } from '@/lib/dates'
 import * as store from './store'
 
 const now = () => store.useStore.getState()
@@ -149,9 +149,9 @@ it('starts a new company empty, and pays a person added to it', () => {
 
 it('exports full rows, with ID and bank numbers cut to the last four digits', () => {
   const s = now()
-  const text = JSON.stringify(peopleRows(s.people))
+  const text = JSON.stringify(peopleRows(s, s.people))
   for (const p of s.people) for (const k of ['pan', 'aadhaar', 'account'] as const) if (p.details[k]) expect(text).not.toContain(p.details[k])
-  for (const rows of [peopleRows(s.people), attendanceRows(s, s.people, DAYS), salaryRows(s)]) expect(new Set(rows.map((r) => r.length)).size).toBe(1)
+  for (const rows of [peopleRows(s, s.people), attendanceRows(s, s.people, DAYS), salaryRows(s)]) expect(new Set(rows.map((r) => r.length)).size).toBe(1)
 })
 
 it('keeps a rule with a later start date for later', () => {
@@ -283,4 +283,44 @@ it('gives an older saved sample its sales, and an older test company none', () =
   const { sales: _s, targets: _t, documents: _d, ...old } = now()
   expect(store.migrate(old, 4).sales.length).toBeGreaterThan(0)
   expect(store.migrate({ ...old, sample: false }, 4)).toMatchObject({ sales: [], targets: {}, documents: [] })
+})
+
+it('puts everyone in the chart once, and won’t let two people be above each other', () => {
+  const names = (b: store.Branching): string[] => [b.person.name, ...b.team.flatMap(names)]
+  const { tops, loose } = store.chart(now())
+  expect([...tops.flatMap(names), ...loose.map((p) => p.name)].sort()).toEqual(now().people.map((p) => p.name).sort())
+  expect(loose.map((p) => p.name)).toEqual(['Suresh Pawar'])
+  const [anita, ravi, harish, suresh] = ['Anita', 'Ravi', 'Harish', 'Suresh'].map((n) => person(n).id) as [string, string, string, string]
+  expect(store.setLine(anita, harish, store.teamOf(now(), anita).map((p) => p.id))).toMatch(/above and below/)
+  expect(person('Anita').reportsTo).toBeUndefined()
+  expect(store.setLine(ravi, anita, [harish, suresh])).toBe('')
+  expect(store.teamOf(now(), ravi).map((p) => p.id).sort()).toEqual([harish, suresh].sort())
+  expect(person('Imran').reportsTo).toBeUndefined()
+  expect(now().history.find((h) => h.person === suresh)!.title).toBe('Reports to Ravi Kumar')
+  // Nothing changed for Harish, so nothing is written down.
+  expect(now().history.find((h) => h.person === harish)!.title).not.toMatch(/Reports/)
+})
+
+it('shows a team again when its manager has left', () => {
+  store.update((s) => { s.people.find((p) => p.name.startsWith('Vikram'))!.lastDay = '2026-12-31' })
+  expect(store.managerOf(now(), person('Priya'))).toBeUndefined()
+  expect(store.chart(now()).loose.map((p) => p.name)).toContain('Priya Nair')
+})
+
+it('knows who is confirmed, on probation or due', () => {
+  const at = (name: string) => store.standing(now(), person(name))
+  expect(at('Priya')).toEqual({ state: 'confirmed', date: '2021-09-15' })
+  expect(at('Sana')).toEqual({ state: 'probation', date: '2027-05-02' })
+  expect(at('Bhavna')).toEqual({ state: 'due', date: '2024-07-08' })
+  store.recordChange(person('Bhavna').id, { kind: 'probation' }, '2027-02-01', 'Needs more time')
+  expect(at('Bhavna')).toEqual({ state: 'probation', date: '2027-02-01' })
+  store.recordChange(person('Bhavna').id, { kind: 'confirmation' }, TODAY, 'Doing well')
+  expect(at('Bhavna')).toEqual({ state: 'confirmed', date: TODAY })
+  store.update((s) => { s.probation = 0 })
+  expect(at('Sana')).toEqual({ state: 'confirmed', date: '2026-11-02' })
+})
+
+it('counts probation in whole months, up to the end of a short month', () => {
+  expect(addMonths('2026-08-31', 6)).toBe('2027-02-28')
+  expect(addMonths('2026-11-02', 3)).toBe('2027-02-02')
 })
